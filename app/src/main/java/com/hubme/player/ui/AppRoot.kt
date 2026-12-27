@@ -150,8 +150,12 @@ fun AppRoot(onPip: () -> Unit) {
 
 /** мини-плеер внизу — его размеры; по ним же ролик сворачивается точно в окошко с видео */
 object MiniGeom {
-    /** «Subscriptions» длиннее «Подписок»: на английском полоса шире, чтобы надпись не касалась краёв кнопки */
-    val rail get() = if (com.hubme.player.data.Lang.code == "ru") 84.dp else 100.dp
+    /** полоса — по самой длинной надписи языка («Библиотека», «Subscriptions», «Suscripciones»), чтобы та не касалась краёв кнопки */
+    val rail: androidx.compose.ui.unit.Dp get() = rails.getOrPut(com.hubme.player.data.Lang.code) {
+        val p = android.graphics.Paint().apply { textSize = 110f; typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        maxOf(84f, TABS.maxOf { p.measureText(it.second) } / 10f + 26f).dp
+    }
+    private val rails = HashMap<String, androidx.compose.ui.unit.Dp>()
     val rowH = 64.dp
     fun thumbW(wide: Boolean) = if (wide) 96.dp else 80.dp
     fun side(wide: Boolean) = if (wide) 16.dp else 8.dp

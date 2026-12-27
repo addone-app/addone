@@ -75,6 +75,12 @@ data class Bump(val d: Int, val at: Long)
 @Serializable
 private data class Saved(val queue: List<Track> = emptyList(), val cur: Int = 0)
 
+/**
+ * Сколько видео держать в памяти про запас. Обычно Media3 берёт до 144 МБ — на слабых телефонах (Android 8–10, приложению
+ * дают 128–192 МБ) от этого оно падало; им — не больше трети. Памяти вдоволь — как было.
+ */
+internal fun roomFor(max: Long): Int = if (max >= 400L shl 20) C.LENGTH_UNSET else (max / 3).coerceIn(12L shl 20, 96L shl 20).toInt()
+
 data class PState(
     val queue: List<Track> = emptyList(),
     val cur: Int = 0,
@@ -351,7 +357,7 @@ class Engine(private val ctx: Context) {
         .setRenderersFactory(DefaultRenderersFactory(ctx).setEnableDecoderFallback(true))
         .setTrackSelector(trackSelector)
         .setBandwidthMeter(meter)
-        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 60_000, 900, 2_000).build())
+        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 60_000, 900, 2_000).setTargetBufferBytes(roomFor(Runtime.getRuntime().maxMemory())).build())
         .setMediaSourceFactory(sourceFactory)
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
@@ -1178,7 +1184,7 @@ class Engine(private val ctx: Context) {
         prefs.put("quality", q)
         if (s.audioOnly) setAudioOnly(false) else applyTracks()
         recast()
-        flash(tr("Качество: {0}", if (q == "best" && s.heights.isNotEmpty()) tr("лучшее · до {0}p", s.heights.max()) else qualityLabel(q).lowercase()))
+        flash(tr("Качество: {0}", if (q == "best" && s.heights.isNotEmpty()) tr("лучшее · до {0}p", s.heights.max()) else com.hubme.player.data.Lang.inner(qualityLabel(q))))
     }
     fun setLang(lang: String?) {
         _s.update { it.copy(lang = lang) }
@@ -1283,6 +1289,8 @@ class Engine(private val ctx: Context) {
 
     // ── ровная громкость: компрессор и ограничитель на звуке ролика ──
     private var dyn: android.media.audiofx.DynamicsProcessing? = null
+    /** выравнивание громкости умеет Android 9 и новее */
+    val hasStable get() = android.os.Build.VERSION.SDK_INT >= 28
     fun setStable(on: Boolean) {
         _s.update { it.copy(stable = on) }
         prefs.put("stable", on)
@@ -1292,7 +1300,7 @@ class Engine(private val ctx: Context) {
     private fun applyStable() {
         try { dyn?.release() } catch (_: Exception) { }
         dyn = null
-        if (!s.stable) return
+        if (!s.stable || android.os.Build.VERSION.SDK_INT < 28) return
         val sid = player.audioSessionId
         if (sid == C.AUDIO_SESSION_ID_UNSET || sid == 0) return
         try {
@@ -1682,7 +1690,7 @@ class Engine(private val ctx: Context) {
     fun setAuto(a: AutoSource) {
         _s.update { it.copy(auto = a) }
         prefs.put("auto", a.name)
-        flash(if (a == AutoSource.Off) tr("Автопродолжение выключено") else tr("Дальше играть: {0}", a.label.lowercase()))
+        flash(if (a == AutoSource.Off) tr("Автопродолжение выключено") else tr("Дальше играть: {0}", com.hubme.player.data.Lang.inner(a.label)))
         prepareUpnext()
     }
     fun refreshUpnext() = prepareUpnext(force = true)

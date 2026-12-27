@@ -60,9 +60,9 @@ object Playlists {
                     if (it.code == 404 || it.code == 410) { if (dead.size > 400) dead.clear(); dead[url] = now }
                     if (it.isSuccessful) it.body?.bytes() else null
                 }
-            } catch (_: Exception) { null }
+            } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null } // длинный ролик — список в мегабайты: на слабом телефоне плеер возьмёт его сам
             if (b == null) cells.remove(url)
-            d.complete(if (b != null && map != null) try { map(b) } catch (_: Exception) { b } else b)
+            d.complete(if (b != null && map != null) try { map(b) } catch (_: Exception) { b } catch (_: OutOfMemoryError) { b } else b)
         }
         return d
     }
@@ -100,7 +100,7 @@ object Playlists {
         healthFor[master] = hl
         thread(isDaemon = true, name = "hls-warm-m") {
             // «только звук» (pick == null): видео заранее не нужно, но звук и исправность списков проверяем так же
-            val urls = try { parse(d, pick ?: { emptyList() }, lang, ua) } catch (_: Exception) { null }
+            val urls = try { parse(d, pick ?: { emptyList() }, lang, ua) } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
             ch.complete(urls?.chosen ?: emptyList())
             p.complete(Unit)
             hl.complete(try { if (urls != null) check(master, urls) else OK } catch (_: Exception) { OK })

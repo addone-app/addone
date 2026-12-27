@@ -56,7 +56,10 @@ data class Notif(
 internal fun commentMark(lc: String): String = java.net.URLEncoder.encode(java.util.Base64.getEncoder().encodeToString(byteArrayOf(0x7a, lc.length.toByte()) + lc.toByteArray()), "UTF-8")
 private val LC = Regex("[?&]lc=([\\w.-]{10,100})")
 
-private val LIVE = Regex("\\blive\\b|эфир|трансляц", RegexOption.IGNORE_CASE)
+/** ответ видно по ссылке на комментарий на любом языке; слова — про запас, и только эти: в названии ролика похожие не редкость */
+private val REPLY = listOf("ответил", "упомянул", "replied", "mentioned")
+internal fun saysLive(s: String) = LIVE.containsMatchIn(s)
+private val LIVE = Regex("\\blive|эфир|трансляц|наживо|тікелей|jonli|en directo|en vivo|en direct|in diretta|na żywo|ao vivo|canlı|langsung|trực tiếp|लाइव|ライブ|실시간|라이브", RegexOption.IGNORE_CASE)
 
 /**
  * «Blender uploaded: What's New», «Канал «Наука» опубликовал видео: Луна» → канал, название, эфир ли. [names] — слова из меню
@@ -78,7 +81,7 @@ fun parseNotifs(root: JsonElement, now: Long = System.currentTimeMillis()): List
     val nav = n["navigationEndpoint"]
     val video = nav?.findFirst("videoId").s
     val reply = nav?.findFirst("commentId") != null || nav?.toString()?.contains("lc=") == true ||
-        listOf("ответил", "упомянул", "replied", "mentioned").any { text.contains(it, ignoreCase = true) }
+        REPLY.any { text.contains(it, ignoreCase = true) }
     val menu = n.at("contextualMenu", "menuRenderer", "items").arr.mapNotNull { it.o("menuServiceItemRenderer") }
     val off = menu.firstOrNull { it.findFirst("modifyChannelNotificationPreferenceEndpoint") != null }
     val names = off?.at("text", "runs").arr.mapNotNull { it.o("text").s }
@@ -103,8 +106,8 @@ fun parseNotifsNext(root: JsonElement): String? = root.findFirst("getNotificatio
 
 /**
  * Уведомления на телефоне: то, что YouTube кладёт в колокольчик аккаунта (новые ролики каналов — по
- * его же настройкам «Все / Персонализированные / Никаких» у подписок, ответы на комментарии, упоминания). Раз в час,
- * в фоне. Режим: все, только ответы, выключено. Тихие часы (23–8) — без звука. Дайджест — одно уведомление в день, в 20:00.
+ * его же настройкам «Все / Персонализированные / Никаких» у подписок, ответы на комментарии, упоминания). Раз в
+ * 15 минут, в фоне (см. [due]). Режим: все, только ответы, выключено. Тихие часы (23–8) — без звука. Дайджест — одно уведомление в день, в 20:00.
  * Несколько новых собираются в одну группу и звучат один раз; увиденное в самом приложении из шторки уходит.
  */
 object NotifCenter {
@@ -126,14 +129,30 @@ object NotifCenter {
     fun setDigest(on: Boolean) { Graph.prefs.put("ntfDigest", on) }
     fun allowed(ctx: Context) = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
 
-    /** часовая проверка — только когда есть что и кому показывать: без входа, с выключенными уведомлениями или без
+    /** проверка в фоне — только когда есть что и кому показывать: без входа, с выключенными уведомлениями или без
      *  разрешения Android телефон зря не будим (колокольчик в приложении обновляется, когда его открывают) */
     fun schedule(ctx: Context) {
         if (mode == "off" || !allowed(ctx) || !Graph.account.state.value.let { it.loggedIn || it.incognito }) { WorkManager.getInstance(ctx).cancelUniqueWork("hubme-notifs"); return }
-        val req = PeriodicWorkRequestBuilder<NotifWorker>(1, TimeUnit.HOURS)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+        val req = PeriodicWorkRequestBuilder<NotifWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build())
             .build()
-        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("hubme-notifs", ExistingPeriodicWorkPolicy.KEEP, req)
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("hubme-notifs", if (Graph.prefs.get("ntfEvery", 60) == 15) ExistingPeriodicWorkPolicy.KEEP else ExistingPeriodicWorkPolicy.UPDATE, req)
+        Graph.prefs.put("ntfEvery", 15) // до 1.26 проверяли раз в час: у кого уже стоит, срок меняем один раз
+    }
+
+    /**
+     * Пора ли спрашивать YouTube. Чаще раза в час — только когда это кому-то нужно: ночью в тихие часы, в энергосбережении и
+     * с дайджестом хватает часа. Лежащий без дела телефон Android и сам будит реже: задания ждут его окон.
+     */
+    internal fun due(sinceMin: Long, night: Boolean, saver: Boolean, digest: Boolean) = sinceMin < 0 || sinceMin >= if (night || saver || digest) 50 else 5
+
+    /** из фонового задания */
+    internal suspend fun tick(ctx: Context) {
+        val now = System.currentTimeMillis(); val last = Graph.prefs.get("ntfAt", 0L)
+        val saver = ctx.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
+        if (!due((now - last) / 60_000, quiet && quietNow(), saver, digest)) return
+        Graph.prefs.put("ntfAt", now)
+        check(ctx)
     }
 
     private fun channels(ctx: Context) {
@@ -297,7 +316,7 @@ object NotifCenter {
 }
 
 class NotifWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
-    override suspend fun doWork(): Result { NotifCenter.check(applicationContext); return Result.success() }
+    override suspend fun doWork(): Result { NotifCenter.tick(applicationContext); return Result.success() }
 }
 
 /** «Смотреть позже» прямо из шторки: приложение не открывается */

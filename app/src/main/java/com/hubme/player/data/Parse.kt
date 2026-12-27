@@ -84,12 +84,13 @@ private val ITEM_KEYS = setOf(
     "playlistPanelVideoRenderer", "videoWithContextRenderer", "lockupViewModel",
 )
 
+private val LONG = Regex("\\d[\\d.,\u00a0\u202f ]*")
 /** «199 454 464 просмотра» → «199 млн просмотров»; короткие и «зрителей» — как есть */
 fun shortViews(t: String?): String? {
     if (t == null) return null
-    val digits = t.takeWhile { it.isDigit() || it == ' ' || it == '\u00a0' || it == '\u202f' || it == ',' }.filter { it.isDigit() }
-    val n = digits.toLongOrNull() ?: return t
-    if (n < 10_000 || t.lowercase().let { !it.contains("просмотр") && !it.contains("view") }) return t
+    // «조회수 1,785,720회» начинается со слова; «16 Mio.» и «1,2 млн» короткие и так — там до четырёх знаков
+    val n = LONG.find(t)?.value?.filter { it.isDigit() }?.toLongOrNull() ?: return t
+    if (n < 10_000 || !Words.views(t) || Words.watching(t)) return t
     return Fmt.views(n)
 }
 
@@ -118,13 +119,10 @@ private fun isLiveBadge(v: JsonElement): Boolean {
 }
 
 private fun looksViews(t: String, a11y: String? = null): Boolean {
-    val l = (t + " " + (a11y ?: "")).lowercase()
-    return l.contains("просмотр") || l.contains("view") || l.contains("зрител") || l.contains("watching")
+    val l = t + " " + (a11y ?: "")
+    return Words.views(l) || Words.watching(l)
 }
-private fun looksTime(t: String): Boolean {
-    val l = t.lowercase()
-    return l.contains("назад") || l.contains("ago") || l.contains("трансляция") || l.contains("streamed") || l.contains("премьера") || l.contains("premiere")
-}
+private fun looksTime(t: String) = Words.ago(t)
 
 fun fromRenderer(v: JsonObject): Track? {
     val id = v["videoId"].s ?: return null
@@ -155,17 +153,22 @@ fun fromRenderer(v: JsonObject): Track? {
  */
 data class Feedback(val nope: String? = null, val ch: String? = null, val unhist: String? = null)
 
+private val MENU = setOf("menuServiceItemRenderer", "listItemViewModel")
+private val HISTORY = listOf("истори", "history", "історі", "тарих", "tarix", "verlauf", "histori", "cronologia", "geçmiş", "riwayat", "lịch sử", "nhật ký", "इतिहास", "履歴", "기록")
+private val CHANNEL = listOf("канал", "channel", "kanal", "kanał", "canal", "chaîne", "арна", "saluran", "kênh", "चैनल", "チャンネル", "채널")
+
 fun feedbackTokens(v: JsonObject): Feedback {
     var nope: String? = null
     var ch: String? = null
     var unhist: String? = null
-    v.collect(setOf("menuServiceItemRenderer", "listItemViewModel", "buttonRenderer", "buttonViewModel"), emptySet()).forEach { (_, o) ->
+    v.collect(setOf("menuServiceItemRenderer", "listItemViewModel", "buttonRenderer", "buttonViewModel"), emptySet()).forEach { (k, o) ->
         val label = (o["text"].text() ?: o.at("title", "content").s ?: o["title"].s ?: o["accessibilityText"].s ?: o.at("accessibility", "label").s ?: return@forEach).lowercase()
         val tok = o.findFirst("feedbackEndpoint")?.findFirst("feedbackToken").s ?: return@forEach
         when {
-            label.contains("из истории") || label.contains("from watch history") || label.contains("from history") -> if (unhist == null) unhist = tok
-            label.contains("канал") || label.contains("channel") -> if (ch == null) ch = tok
-            label.contains("не интерес") || label.contains("not interested") -> if (nope == null) nope = tok
+            HISTORY.any { it in label } -> if (unhist == null) unhist = tok
+            CHANNEL.any { it in label } -> if (ch == null) ch = tok
+            // в меню ролика отзывов два: про канал и «Не интересует»; у кнопок бывают и другие («Отменить»)
+            label.contains("не интерес") || label.contains("not interested") || Lang.code != "ru" && Lang.code != "en" && k in MENU -> if (nope == null) nope = tok
         }
     }
     return Feedback(nope, ch, unhist)
@@ -197,14 +200,17 @@ fun fromLockup(v: JsonObject): Track? {
     var channel: String? = null
     var views: String? = null
     var published: String? = null
-    meta.at("metadata", "contentMetadataViewModel", "metadataRows").arr.forEach { row ->
-        row.o("metadataParts").arr.forEach { p ->
+    val rows = meta.at("metadata", "contentMetadataViewModel", "metadataRows").arr.map { it.o("metadataParts").arr }
+    // в списках первая строка — канал, один; на странице канала её нет. По словам его не узнать: «AnimalsReview», «100 дней назад»
+    if (rows.size > 1 && rows[0].size == 1 && rows[1].isNotEmpty()) channel = rows[0][0].at("text", "content").s
+    rows.drop(if (channel != null) 1 else 0).forEach { row ->
+        row.forEach { p ->
             val t = p.at("text", "content").s ?: return@forEach
             val a11y = p.o("accessibilityLabel").s
             val icon = p.at("leadingIcon", "name").s
             when {
                 views == null && (looksViews(t, a11y) || icon?.contains("PLAY") == true) ->
-                    views = if (t.any(Char::isLetter) && !Regex("^[\\d\\s,.\u00a0]+(млрд|млн|тыс\\.?|[KMB])?$").matches(t.trim())) t else tr("{0} просмотров", t)
+                    views = if (Words.views(t) || Words.watching(t)) t else tr("{0} просмотров", t) // значок ▶ и «24 млн» без слова
                 published == null && looksTime(t) -> published = t
                 channel == null -> channel = t
             }
@@ -212,7 +218,7 @@ fun fromLockup(v: JsonObject): Track? {
     }
     val badges = v.collect(setOf("thumbnailBadgeViewModel"), emptySet()).map { it.second }
     val badge = badges.firstNotNullOfOrNull { it["text"].s }
-    val live = badges.any { it["badgeStyle"].s?.contains("LIVE") == true } || badge?.lowercase()?.let { it.contains("эфир") || it == "live" } == true
+    val live = badges.any { it["badgeStyle"].s?.contains("LIVE") == true } || badge?.let(::saysLive) == true
     return Track(
         id = id,
         title = meta.at("title", "content").s ?: "",
@@ -267,7 +273,7 @@ fun parseChips(root: JsonElement): List<Pair<String, String>> {
     root.collect(setOf("chipCloudChipRenderer", "chipViewModel"), setOf("frameworkUpdates")).forEach { (_, o) ->
         val title = o["text"].text() ?: o.at("text", "content").s ?: return@forEach
         val tok = o.findFirst("continuationCommand")?.o("token").s ?: return@forEach
-        if (title.isBlank() || title.equals("Все", true) || title.equals("All", true)) return@forEach
+        if (title.isBlank() || title.equals("Все", true) || title.equals("All", true) || listOf("isSelected", "selected").any { (o[it] as? JsonPrimitive)?.content == "true" }) return@forEach // «Все» — та, что выбрана
         out.putIfAbsent(title, tok)
     }
     return out.toList()
@@ -435,11 +441,10 @@ fun parseChannel(id: String, root: JsonElement): ChannelPage {
     vm?.findFirst("contentMetadataViewModel")?.o("metadataRows").arr.orEmpty().forEach { row ->
         row.o("metadataParts").arr.forEach { p ->
             val t = p.at("text", "content").s ?: return@forEach
-            val l = t.lowercase()
             when {
                 t.startsWith("@") -> handle = t
-                l.contains("подписч") || l.contains("subscriber") -> subs = t
-                l.contains("видео") || l.contains("video") -> count = t
+                Words.subs(t) -> subs = t
+                Words.videos(t) -> count = t
             }
         }
     }

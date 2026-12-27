@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">aDDone</string>
+    <string name="channel_playback">Lecture</string>
+    <string name="channel_downloads">Téléchargements</string>
+</resources>

@@ -4,7 +4,7 @@
 
 Ad-free YouTube player for Android. YouTube without ads: no ads before a video, no ads in the middle. Free, open source, no account needed.
 
-**[Download the APK](https://github.com/addone-app/addone/releases/latest)** · Android 12 or newer, 64-bit phones · [По-русски](#youtube-без-рекламы-на-android)
+**[Download the APK](https://github.com/addone-app/addone/releases/latest)** · Android 8 or newer, 64-bit phones · [По-русски](#youtube-без-рекламы-на-android)
 
 ## Why aDDone
 
@@ -24,7 +24,7 @@ Ad-free YouTube player for Android. YouTube without ads: no ads before a video, 
 - **Downloads** for watching offline.
 - **Casting to a TV** over your Wi-Fi: DLNA TVs such as Samsung up to 4K, Chromecast up to 1080p. Pause, seek, volume and the next video are on your phone.
 - **Your account, if you want it:** subscriptions, likes, comments, Watch later.
-- English and Russian, dark and light themes.
+- **17 languages:** English, Spanish, Portuguese, German, French, Italian, Polish, Turkish, Russian, Ukrainian, Kazakh, Uzbek, Hindi, Indonesian, Vietnamese, Japanese and Korean. Dark and light themes.
 
 <p align="center"><img src="docs/img/menu.jpg" alt="Settings menu opens where you tap" width="49%"> <img src="docs/img/fold.jpg" alt="Half-folded phone: video on top, controls below" width="49%"></p>
 
@@ -66,7 +66,7 @@ Kotlin, Jetpack Compose and Media3. You need JDK 21 and the Android SDK (API 36)
 
 - `data/` talks to YouTube, keeps history and builds the feed. `assets/ytserver.py` runs yt-dlp on the phone.
 - `player/` is playback, quality, downloads and casting.
-- `ui/` is the interface. Text is written in Russian in the code and translated in `assets/lang/en.json`. Comments are in Russian too.
+- `ui/` is the interface. Text is written in Russian in the code and translated in `assets/lang/`, one file per language. If a phrase sounds wrong in yours, fix it there or open an issue. Comments are in Russian too.
 
 ## Licence and credits
 
@@ -82,7 +82,7 @@ aDDone is an independent project. It is not affiliated with YouTube or Google.
 
 aDDone показывает ролики YouTube без рекламы: ни перед роликом, ни посреди него. Бесплатный плеер с открытым кодом, аккаунт не нужен. Приложение полностью на русском.
 
-**[Скачать APK](https://github.com/addone-app/addone/releases/latest)** · Android 12 или новее, 64-битный телефон
+**[Скачать APK](https://github.com/addone-app/addone/releases/latest)** · Android 8 или новее, 64-битный телефон
 
 ### Почему aDDone
 
@@ -102,7 +102,7 @@ aDDone показывает ролики YouTube без рекламы: ни п�
 - **Загрузки**, чтобы смотреть без интернета.
 - **На телевизор** через ваш Wi-Fi: телевизоры с DLNA, например Samsung, — до 4K, Chromecast — до 1080p. Пауза, перемотка, громкость и следующий ролик — с телефона.
 - **Аккаунт по желанию:** подписки, лайки, комментарии, «Смотреть позже».
-- Тёмная и светлая темы.
+- **17 языков**, среди них русский, украинский, казахский и узбекский. Тёмная и светлая темы.
 
 ### Как установить
 

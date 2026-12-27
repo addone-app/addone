@@ -37,9 +37,9 @@ data class Mix(
 
 /** с чего начать — примеры; всё меняется в настройке подборки */
 val DEFAULT_MIXES get() = if (Lang.code == "ru") RU_MIXES else listOf(
-    Mix("food", "With a meal", hours = listOf(12, 13, 14, 18, 19, 20), queries = listOf("stand-up comedy", "talk show"), cats = listOf("Comedy", "Entertainment")),
-    Mix("morning", "Morning news", hours = listOf(6, 7, 8, 9, 10), queries = listOf("news today"), fresh = true, cats = listOf("News & Politics")),
-    Mix("night", "Before sleep", hours = listOf(22, 23, 0, 1, 2), queries = listOf("documentary", "travel"), cats = listOf("Education", "Science & Technology", "Travel & Events", "Film & Animation")),
+    Mix("food", tr("К еде"), hours = listOf(12, 13, 14, 18, 19, 20), queries = tr("стендап, ток-шоу").split(", "), cats = listOf("Comedy", "Entertainment")),
+    Mix("morning", tr("Утро: новости"), hours = listOf(6, 7, 8, 9, 10), queries = listOf(tr("новости сегодня")), fresh = true, cats = listOf("News & Politics")),
+    Mix("night", tr("На ночь"), hours = listOf(22, 23, 0, 1, 2), queries = tr("документальный фильм, путешествия").split(", "), cats = listOf("Education", "Science & Technology", "Travel & Events", "Film & Animation")),
 )
 internal val RU_MIXES = listOf(
     Mix("food", "К еде", hours = listOf(12, 13, 14, 18, 19, 20), queries = listOf("Токсики", "Нахальная Катя"), cats = listOf("Comedy", "Entertainment")),
@@ -283,22 +283,8 @@ class Taste(private val prefs: Prefs?) {
     }
 
     companion object {
-        private val AGE = Regex("(\\d+)\\s*(сек|мин|час|дн|день|дня|нед|мес|год|лет|second|minute|hour|day|week|month|year|(?:mo|min|s|m|h|d|w|y)\\b)", RegexOption.IGNORE_CASE)
         /** «3 часа назад», «1mo ago», «2 недели назад», «Трансляция закончилась 5 дней назад» → часы */
-        fun ageHours(s: String?): Float? {
-            val m = AGE.find(s ?: return null) ?: return null
-            val n = m.groupValues[1].toFloatOrNull() ?: return null
-            val u = m.groupValues[2].lowercase()
-            return n * when {
-                u.startsWith("сек") || u.startsWith("s") -> 1f / 3600
-                u.startsWith("мес") || u.startsWith("mo") -> 24f * 30
-                u.startsWith("мин") || u.startsWith("m") -> 1f / 60
-                u.startsWith("час") || u.startsWith("h") -> 1f
-                u.startsWith("д") || u.startsWith("d") -> 24f
-                u.startsWith("нед") || u.startsWith("w") -> 24f * 7
-                else -> 24f * 365
-            }
-        }
+        fun ageHours(s: String?): Float? = s?.let(Words::hours)
 
         /** подборка «сейчас»: включено «предлагать» и час попадает в её часы */
         fun current(mixes: List<Mix>, hour: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)): Mix? = mixes.firstOrNull { it.suggest && hour in it.hours }

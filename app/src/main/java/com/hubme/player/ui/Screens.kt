@@ -265,7 +265,7 @@ fun QueueScreen() {
             item { Box(Modifier.padding(horizontal = 8.dp)) { TrackRow(cur, { Ui.openWatch() }, { Ui.menu = MenuReq(cur, 0) }, current = true) } }
             item {
                 SectionTitle(if (p.upcoming.isEmpty()) tr("Очередь") else tr("Очередь · {0}", p.upcoming.size), Modifier.padding(top = 8.dp)) {
-                    if (logged || p.upcoming.isNotEmpty() || undo != null) IconBtn(Lucide.EllipsisVertical, tr("Очередь: ещё"), { menu = true })
+                    if (logged || p.upcoming.isNotEmpty() || undo != null) IconBtn(Lucide.EllipsisVertical, tr("Очередь: меню"), { menu = true })
                 }
             }
             if (p.upcoming.isEmpty()) item {
@@ -631,10 +631,7 @@ private fun SettingsBlock() {
     val scope = rememberCoroutineScope()
     var updating by remember { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().card(h).padding(vertical = 6.dp)) {
-        ChoiceRow(tr("Язык")) {
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            Segmented(listOf("" to tr("Системный")) + com.hubme.player.data.Lang.ALL, com.hubme.player.data.Lang.choice, { com.hubme.player.data.Lang.pick(ctx, it) })
-        }
+        ChoiceRow(tr("Язык")) { LangPick() }
         ChoiceRow(tr("Тема")) {
             Segmented(listOf("dark" to tr("Тёмная"), "light" to tr("Светлая"), "system" to tr("Системная")), Ui.theme, { Ui.chooseTheme(it) })
         }
@@ -669,7 +666,7 @@ private fun SettingsBlock() {
         var hidden by remember { mutableStateOf(Graph.repo.taste.blockedChannels) }
         if (hidden.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(tr("Не рекомендовать: {0} {1}", hidden.size, com.hubme.player.data.Fmt.plural(hidden.size.toLong(), "канал", "канала", "каналов")), style = T.body, color = h.ink)
+                Text(tr("Не рекомендовать: {0}", com.hubme.player.data.Fmt.count(hidden.size.toLong(), com.hubme.player.data.Fmt.plural(hidden.size.toLong(), "канал", "канала", "каналов"))), style = T.body, color = h.ink)
                 Text(hidden.values.filter { it.isNotBlank() }.take(4).joinToString(", "), style = T.meta, color = h.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Btn(tr("Вернуть"), { Graph.repo.unblockChannels(); hidden = emptyMap() }, small = true)
@@ -717,7 +714,7 @@ private fun SettingsBlock() {
             val ctx = androidx.compose.ui.platform.LocalContext.current
             Btn(tr("Поделиться"), { com.hubme.player.data.Journal.share(ctx) }, kind = BtnKind.Secondary, small = true)
         }
-        Text(tr("aDDone {0} · без рекламы · шрифты Inter и Fira Code (OFL) · отметки рекламы SponsorBlock, sponsor.ajay.app (CC BY-NC-SA 4.0) · кадр в знакомстве — Big Buck Bunny, © Blender Foundation (CC BY 3.0)", BuildConfig.VERSION_NAME), style = T.small, color = h.faint, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+        Text(tr("aDDone {0} · без рекламы · шрифты Inter и Fira Code (OFL) · отметки рекламы SponsorBlock, sponsor.ajay.app (CC BY-NC-SA 4.0) · кадры в знакомстве — Big Buck Bunny, Sintel, Tears of Steel (CC BY 3.0), Spring (CC BY 4.0), © Blender Foundation", BuildConfig.VERSION_NAME), style = T.small, color = h.faint, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
     }
 }
 

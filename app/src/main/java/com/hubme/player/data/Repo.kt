@@ -136,6 +136,15 @@ class Repo(private val api: InnerTube, private val ytdlp: YtDlp, private val acc
     private val _mixes = MutableStateFlow(prefs.get("mixes", DEFAULT_MIXES))
     /** готовые подборки, которые не трогали, — на языке приложения */
     fun mixesLang() { if (prefs.get<List<Mix>?>("mixes", null) == null) { _mixes.value = DEFAULT_MIXES; _mixFeeds.value = emptyMap() } }
+    /** сменили язык — просмотры и давность в лентах остались бы на прежнем: ленты перечитать, «Главную» сразу */
+    fun langChanged() {
+        mixesLang()
+        val had = _feeds.value[FeedKey.Rec]?.items?.isNotEmpty() == true
+        _feeds.update { m -> m.mapValues { it.value.copy(at = 0L) } }
+        pages.clear()
+        if (had) loadFeed(FeedKey.Rec)
+        _page.value?.id?.let { id -> scope.launch { try { val p = pageFor(id); if (_page.value?.id == id) { _page.value = p; loadComments(force = true) } } catch (_: Exception) { } } }
+    }
     val mixes: StateFlow<List<Mix>> = _mixes.asStateFlow()
     private val _mixFeeds = MutableStateFlow<Map<String, FeedState>>(emptyMap())
     val mixFeeds: StateFlow<Map<String, FeedState>> = _mixFeeds.asStateFlow()

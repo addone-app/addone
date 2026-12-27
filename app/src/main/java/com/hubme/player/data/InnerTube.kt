@@ -52,9 +52,9 @@ class InnerTube(private val account: Account) {
     /** разбор ответа (обход дерева на сотни КБ) — не на главном потоке: на старте таких страниц два десятка */
     private suspend inline fun <T> off(crossinline f: suspend () -> T): T = withContext(Dispatchers.Default) { f() }
 
-    suspend fun post(ep: String, body: JsonObject, auth: Boolean = account.loggedIn): JsonElement = withContext(Dispatchers.IO) {
+    suspend fun post(ep: String, body: JsonObject, auth: Boolean = account.loggedIn, hl: String = Lang.code): JsonElement = withContext(Dispatchers.IO) {
         val ctx = buildJsonObject {
-            putJsonObject("client") { put("clientName", "WEB"); put("clientVersion", WEB_VERSION); put("hl", Lang.code); put("gl", gl) }
+            putJsonObject("client") { put("clientName", "WEB"); put("clientVersion", WEB_VERSION); put("hl", hl); put("gl", gl) }
         }
         val full = JsonObject(body + ("context" to ctx))
         val url = "$ORIGIN/youtubei/v1/$ep?prettyPrint=false".toHttpUrl()
@@ -111,7 +111,9 @@ class InnerTube(private val account: Account) {
     /** история аккаунта: страница, её действия («Очистить», «Приостановить»); query — поиск по истории, как на сайте */
     suspend fun history(query: String? = null, token: String? = null): Pair<Page, Map<String, String>> = off {
         val r = post("browse", if (token != null) buildJsonObject { put("continuation", token) } else buildJsonObject { put("browseId", "FEhistory"); query?.let { put("query", it) } }, auth = true)
-        parsePage(r) to parseHistoryActions(r)
+        // кнопки истории узнаём по словам, а слова знаем русские и английские: на других языках спрашиваем их отдельно по-английски
+        parsePage(r) to if (token != null || Lang.code == "ru" || Lang.code == "en") parseHistoryActions(r)
+        else try { parseHistoryActions(post("browse", buildJsonObject { put("browseId", "FEhistory") }, auth = true, hl = "en")) } catch (e: YtError) { emptyMap() }
     }
 
     /** конечная заставка и подсказки ролика — из ответа плеера сайта (поток отсюда не берём: его даёт yt-dlp) */

@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
         // отладка: оставить звук без картинки — так проверяется сторож в VideoSurface
         if (com.hubme.player.BuildConfig.DEBUG && i?.hasExtra("blind") == true) { Graph.engine.player.clearVideoSurface(); return }
         if (com.hubme.player.BuildConfig.DEBUG && i?.hasExtra("posture") == true) {
-            val wb = windowManager.currentWindowMetrics.bounds
+            val wb = androidx.window.layout.WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(this).bounds
             val b = lastFold?.bounds ?: android.graphics.Rect(wb.width() / 2, wb.height() / 2, wb.width() / 2 + 1, wb.height() / 2 + 1)
             forced = when (i.getStringExtra("posture")) {
                 "table" -> Posture.Table(b.top, b.bottom)
@@ -217,11 +217,13 @@ class MainActivity : ComponentActivity() {
                 action("toggle", if (s.playing) androidx.media3.session.R.drawable.media3_icon_pause else androidx.media3.session.R.drawable.media3_icon_play, if (s.playing) tr("Пауза") else tr("Играть"), 2),
                 action("fwd", androidx.media3.session.R.drawable.media3_icon_skip_forward_10, tr("Вперёд 10 с"), 3),
             ))
-            .setAutoEnterEnabled(s.playing && s.castTo == null && !s.audioOnly && s.track != null && (Ui.watchOpen || Ui.fullscreen))
-            .setSeamlessResizeEnabled(true)
+        if (android.os.Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(pipReady()).setSeamlessResizeEnabled(true)
         Ui.videoRect?.let { b.setSourceRectHint(it) }
         return b.build()
     }
+    private fun pipReady() = Graph.engine.state.value.let { s -> s.playing && s.castTo == null && !s.audioOnly && s.track != null && (Ui.watchOpen || Ui.fullscreen) }
+    /** Android 8–11 сам в «картинку в картинке» не уходит — помогаем, когда нажали «Домой» */
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); if (android.os.Build.VERSION.SDK_INT < 31 && pipReady()) enterPip() }
     private fun action(a: String, icon: Int, title: String, code: Int): RemoteAction {
         val pi = PendingIntent.getBroadcast(this, code, Intent(ACTION_PIP).setPackage(packageName).putExtra("a", a), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return RemoteAction(Icon.createWithResource(this, icon), title, title, pi)

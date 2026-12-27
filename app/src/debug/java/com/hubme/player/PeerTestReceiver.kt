@@ -27,7 +27,7 @@ class PeerTestReceiver : BroadcastReceiver() {
                 Log.i("PeerTest", "ПУСТИЛИ: играет ${m.mediaMetadata.title}, ставить ролики ${m.isCommandAvailable(Player.COMMAND_SET_MEDIA_ITEM)}")
                 if (i.hasExtra("url")) { m.setMediaItem(MediaItem.fromUri(i.getStringExtra("url")!!)); m.prepare() }
             } catch (e: Exception) { Log.i("PeerTest", "отказ: ${e.cause?.javaClass?.simpleName ?: e.javaClass.simpleName}") }
-        }, app.mainExecutor)
+        }, androidx.core.content.ContextCompat.getMainExecutor(app))
         val old = object : ServiceConnection {
             override fun onServiceConnected(n: ComponentName?, b: IBinder?) { Log.i("PeerTest", "старый способ: ПУСТИЛИ") }
             override fun onServiceDisconnected(n: ComponentName?) {}

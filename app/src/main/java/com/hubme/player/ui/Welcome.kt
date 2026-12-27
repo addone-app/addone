@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -69,15 +70,18 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.composables.icons.lucide.Cast
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.LogIn
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Pause
+import com.composables.icons.lucide.Plane
 import com.composables.icons.lucide.RotateCcw
 import com.composables.icons.lucide.RotateCw
 import com.composables.icons.lucide.SkipBack
 import com.composables.icons.lucide.SkipForward
 import com.composables.icons.lucide.Smartphone
+import com.composables.icons.lucide.Sun
 import com.composables.icons.lucide.UserRound
 import com.hubme.player.Graph
 import com.hubme.player.R
@@ -86,10 +90,10 @@ import kotlinx.coroutines.launch
 import com.hubme.player.data.tr
 
 /**
- * Знакомство при первом запуске. Обещаем только то, что плеер умеет:
+ * Знакомство при первом запуске — про сам плеер и для любого телефона (до 1.26 экран был и про складные). Обещаем только то, что плеер умеет:
  * каждый экран показывает настоящую функцию в движении. Повторить — «Настройки» → «Знакомство».
  */
-private enum class Page { Ads, Background, Touch, Fold, Account }
+private enum class Page { Ads, Away, Tv, Feed, Touch, Account }
 
 /** Крупный шрифт Android здесь растёт не больше чем на четверть: иначе на узком экране слова и карточки не помещаются */
 @Composable
@@ -103,8 +107,7 @@ private fun WelcomePages() {
     val h = hx
     val ctx = LocalContext.current
     val acct by Graph.account.state.collectAsState()
-    val fold = remember { ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_SENSOR_HINGE_ANGLE) } || Ui.foldable
-    val pages = remember(fold) { Page.entries.filter { it != Page.Fold || fold } }
+    val pages = Page.entries
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
     val was = remember { acct.loggedIn }
@@ -138,7 +141,7 @@ private fun WelcomePages() {
             if (head > 0.dp) Row((if (side) Modifier.fillMaxWidth().padding(horizontal = 24.dp) else Modifier.width(stageW)).height(head), verticalAlignment = Alignment.CenterVertically) {
                 Mark(Modifier.size(24.dp))
                 Text("aDDone", style = T.title.copy(fontSize = 18.sp), color = h.ink, modifier = Modifier.padding(start = 8.dp).weight(1f))
-                LangSwitch()
+                LangPick(T.label)
             }
             HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 0) { i ->
                 // соседний экран не оживает, пока до него не дошли
@@ -166,7 +169,7 @@ private fun WelcomePages() {
             // точки и «Дальше»; на последнем экране вместо них — выбор. Высота одна и та же
             Box((if (side) Modifier.fillMaxWidth().padding(horizontal = 24.dp) else Modifier.width(stageW)).height(bar), contentAlignment = Alignment.Center) {
                 if (!last) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Btn(tr("Пропустить"), { go(pages.lastIndex) }, Modifier.heightIn(min = 48.dp), kind = BtnKind.Secondary)
+                    Btn(tr("Пропустить"), { Ui.endWelcome() }, Modifier.heightIn(min = 48.dp), kind = BtnKind.Secondary)
                     Row(Modifier.weight(1f).clearAndSetSemantics { }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         pages.indices.forEach { k ->
                             val on = k == pager.currentPage
@@ -175,7 +178,7 @@ private fun WelcomePages() {
                             Box(Modifier.padding(horizontal = 3.dp).size(w, 6.dp).clip(CircleShape).background(c))
                         }
                     }
-                    Btn(tr("Дальше"), { go(pager.currentPage + 1) }, Modifier.heightIn(min = 48.dp), kind = BtnKind.Primary)
+                    Btn(tr("Далее"), { go(pager.currentPage + 1) }, Modifier.heightIn(min = 48.dp), kind = BtnKind.Primary)
                 } else {
                     val signIn = { ctx.startActivity(Intent(ctx, LoginActivity::class.java)) }
                     val out = if (wide) tr("Продолжить без аккаунта") else tr("Без аккаунта")
@@ -194,7 +197,9 @@ private fun WelcomePages() {
 
 // ── слова ──
 @Composable
-private fun Title(t: String) = Text(t, style = T.title.copy(fontSize = 24.sp, lineHeight = 30.sp), color = hx.ink, modifier = Modifier.semantics { heading() })
+private fun Title(t: String) = Text(t, style = T.title.copy(fontSize = 24.sp, lineHeight = 30.sp), color = hx.ink, modifier = Modifier.semantics { heading() },
+    // на всех страницах и языках — одна строка: иначе слова под заголовком стоят на разной высоте
+    maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(17.sp, 24.sp, .5.sp))
 @Composable
 private fun Body(t: String, color: Color = hx.ink2, top: Dp = 8.dp) = Text(t, style = T.body.copy(fontSize = 15.sp, lineHeight = 22.sp), color = color, modifier = Modifier.padding(top = top))
 
@@ -204,7 +209,7 @@ private fun About(pg: Page, phase: Float, logged: Boolean, name: String?) {
     when (pg) {
         Page.Ads -> {
             Title(tr("YouTube без рекламы"))
-            Body(tr("Её нет ни перед роликом, ни посреди него. А ту, что автор вставил в сам ролик, можно перескакивать."))
+            Body(tr("Её нет ни перед роликом, ни посреди него. Всё бесплатно, качество — до 4K."))
             val on = LocalP.current.skipAds
             Row(Modifier.padding(top = 14.dp).fillMaxWidth().card(h).clickable { Graph.engine.setSkipAds(!on) }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
@@ -215,24 +220,28 @@ private fun About(pg: Page, phase: Float, logged: Boolean, name: String?) {
                     colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
             }
         }
-        Page.Background -> {
-            Title(tr("Звук идёт и в фоне"))
-            Body(tr("Погасите экран и слушайте дальше: кнопки — на экране блокировки и в наушниках. Нужна картинка — ролик останется в маленьком окне."))
+        Page.Away -> {
+            Title(tr("Играет и в фоне"))
+            Body(tr("Погасите экран — звук не прервётся, кнопки — на экране блокировки и в наушниках. В дорогу ролик можно скачать и смотреть без интернета."))
+        }
+        Page.Tv -> {
+            Title(tr("Смотрите на телевизоре"))
+            Body(tr("Коснитесь значка трансляции — и ролик пойдёт на телевизор в той же сети Wi-Fi. На Samsung и других с DLNA — до 4K, на Chromecast — до 1080p. Телефон станет пультом."))
+        }
+        Page.Feed -> {
+            Title(tr("Лента под ваш вкус"))
+            Body(tr("Рекомендации складываются прямо на телефоне из того, что вы смотрите. Аккаунт для этого не нужен, а Shorts в ленте нет."))
         }
         Page.Touch -> {
             Title(tr("Всё под пальцем"))
             val now = phase.toInt()
-            listOf(tr("Два касания у края — перемотка на 10 секунд"), tr("Держите палец — скорость\u00A02×"), tr("Потяните вниз — ролик свернётся, и можно искать дальше")).forEachIndexed { i, t ->
+            listOf(tr("Два касания у края — перемотка на 10 секунд"), tr("Держите палец — скорость\u00A02×"), tr("Во весь экран ведите вверх-вниз: слева яркость, справа громкость"), tr("Потяните вниз — ролик свернётся, и можно искать дальше")).forEachIndexed { i, t ->
                 val c by animateColorAsState(if (now == i) h.ink else h.faint, label = "line")
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(if (now == i) h.accent else h.line))
                     Text(t, style = T.body.copy(fontSize = 15.sp, lineHeight = 22.sp), color = c, modifier = Modifier.padding(start = 12.dp))
                 }
             }
-        }
-        Page.Fold -> {
-            Title(tr("Согните — и на стол"))
-            Body(tr("Сверху — видео, снизу — кнопки, перемотка и список «Дальше». Держать телефон не нужно."))
         }
         Page.Account -> {
             Title(if (logged) tr("Вы вошли{0}", name?.let { tr(" как {0}", it) } ?: "") else tr("Можно и без аккаунта"))
@@ -241,13 +250,14 @@ private fun About(pg: Page, phase: Float, logged: Boolean, name: String?) {
     }
 }
 
-// ── сцены: кадр — «Big Buck Bunny», © Blender Foundation, CC BY 3.0 ──
+// ── сцены: кадры — «Big Buck Bunny», «Sintel», «Tears of Steel» (CC BY 3.0) и «Spring» (CC BY 4.0), © Blender Foundation ──
 @Composable
 private fun Scene(pg: Page, phase: Float) = when (pg) {
     Page.Ads -> AdsScene()
-    Page.Background -> LockScene()
+    Page.Away -> LockScene()
+    Page.Tv -> TvScene()
+    Page.Feed -> FeedScene()
     Page.Touch -> TouchScene(phase)
-    Page.Fold -> FoldScene()
     Page.Account -> AccountScene()
 }
 
@@ -261,9 +271,9 @@ private fun loop(ms: Int, to: Float = 1f): Float {
 private fun ramp(t: Float, a: Float, b: Float): Float { val x = ((t - a) / (b - a)).coerceIn(0f, 1f); return x * x * (3 - 2 * x) }
 
 @Composable
-private fun Frame(modifier: Modifier = Modifier, r: Dp = 16.dp, content: @Composable BoxScope.() -> Unit = {}) {
+private fun Frame(modifier: Modifier = Modifier, r: Dp = 16.dp, img: Int = R.drawable.welcome_frame, content: @Composable BoxScope.() -> Unit = {}) {
     Box(modifier.clip(RoundedCornerShape(r)).background(Color.Black)) {
-        Image(painterResource(R.drawable.welcome_frame), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Image(painterResource(img), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         content()
     }
 }
@@ -301,6 +311,7 @@ private fun AdsScene() {
 /** экран блокировки: гаснет, а ролик играет дальше */
 @Composable
 private fun LockScene() {
+    val h = hx
     val t = loop(9_000)
     val off = ramp(t, .32f, .4f) * (1f - ramp(t, .84f, .9f))
     val time = remember { java.text.SimpleDateFormat("H:mm", java.util.Locale.getDefault()).format(java.util.Date()) }
@@ -316,13 +327,17 @@ private fun LockScene() {
                     Frame(Modifier.size(64.dp, 36.dp), 6.dp)
                     Column(Modifier.padding(start = 10.dp)) {
                         Text("Big Buck Bunny", style = T.label, color = Color.White, maxLines = 1)
-                        Text("Blender", style = T.meta, color = Color.White.copy(alpha = .6f), maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Lucide.Check, null, Modifier.padding(end = 4.dp).size(13.dp), tint = h.link)
+                            Text(tr("Скачано"), style = T.meta, color = Color.White.copy(alpha = .7f), maxLines = 1)
+                        }
                     }
                 }
                 Bar(.3f + t * .06f, null, Modifier.padding(vertical = 6.dp))
                 Buttons(Color.White, 34.dp)
             }
         }
+        Icon(Lucide.Plane, null, Modifier.align(Alignment.TopEnd).padding(14.dp).size(16.dp).graphicsLayer { alpha = 1f - off }, tint = Color.White.copy(alpha = .7f))
         // погасший экран: видно только, что звук идёт
         Row(Modifier.align(Alignment.Center).graphicsLayer { alpha = off }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             repeat(7) { i ->
@@ -346,9 +361,9 @@ private fun Buttons(tint: Color, play: Dp, modifier: Modifier = Modifier.fillMax
     }
 }
 
-/** три жеста по очереди: целая часть — какой, дробная — насколько прошёл */
+/** четыре жеста по очереди: целая часть — какой, дробная — насколько прошёл */
 @Composable
-private fun touchPhase(): Float = loop(8_400, 2.999f)
+private fun touchPhase(): Float = loop(11_200, 3.999f)
 
 @Composable
 private fun TouchScene(phase: Float) {
@@ -357,7 +372,7 @@ private fun TouchScene(phase: Float) {
         val w = maxWidth; val sh = maxHeight; val fh = minOf(w * 9f / 16f, sh * .72f)
         // под роликом — название, как на экране ролика
         // свернулся в угол — под ним лента
-        val down = if (k == 2) ramp(t, .2f, .6f) * (1f - ramp(t, .92f, 1f)) else 0f
+        val down = if (k == 3) ramp(t, .2f, .6f) * (1f - ramp(t, .92f, 1f)) else 0f
         Column(Modifier.fillMaxSize().graphicsLayer { alpha = down }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             repeat(3) { Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(w * .3f, w * .3f * 9f / 16f).clip(RoundedCornerShape(8.dp)).background(hx.segOn))
@@ -381,47 +396,108 @@ private fun TouchScene(phase: Float) {
                     Text(tr("+10 с"), style = T.title, color = Color.White)
                 }
             }
+            if (k == 2) {
+                // палец вверх по левому краю — светлее
+                val lit = .3f + .6f * ramp(t, .25f, .7f); val on = ramp(t, .1f, .18f) * (1f - ramp(t, .9f, .98f))
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = on * (1f - lit) * .75f }.background(Color.Black))
+                Row(Modifier.align(Alignment.TopCenter).padding(top = 14.dp).graphicsLayer { alpha = on }.clip(CircleShape).background(Color.Black.copy(alpha = .65f)).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Lucide.Sun, null, Modifier.size(18.dp), tint = Color.White)
+                    Box(Modifier.padding(start = 10.dp).size(96.dp, 4.dp).clip(CircleShape).background(Color.White.copy(alpha = .3f))) { Box(Modifier.fillMaxHeight().width(96.dp * lit).background(Color.White)) }
+                }
+            }
             if (k == 1) {
                 val on = ramp(t, .22f, .3f) * (1f - ramp(t, .85f, .93f))
                 Text("2×", style = T.title, color = Color.White, modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp).graphicsLayer { alpha = on }.clip(CircleShape).background(Color.Black.copy(alpha = .65f)).padding(horizontal = 16.dp, vertical = 5.dp))
             }
         }
         // палец
-        val press = when (k) { 0 -> maxOf(1f - kotlin.math.abs(t - .22f) / .05f, 1f - kotlin.math.abs(t - .36f) / .05f, 0f); 1 -> ramp(t, .08f, .16f) * (1f - ramp(t, .85f, .93f)); else -> ramp(t, .08f, .18f) * (1f - ramp(t, .62f, .7f)) }
-        val seen = ramp(t, .02f, .1f) * (1f - ramp(t, if (k == 2) .68f else .88f, if (k == 2) .78f else .98f))
-        val x = when (k) { 0 -> .82f; 1 -> .4f; else -> .55f }
-        val y = when (k) { 2 -> .22f + .5f * ramp(t, .2f, .6f); else -> .72f }
-        Box(Modifier.offset(x = w * x - 22.dp, y = (if (k == 2) sh else fh) * y - 22.dp).size(44.dp).graphicsLayer { alpha = seen; val s = 1.15f - press * .3f; scaleX = s; scaleY = s }.clip(CircleShape).background(Color.White.copy(alpha = .35f + press * .35f)).border(2.dp, Color.White, CircleShape))
+        val slide = ramp(t, .25f, .7f)
+        val press = when (k) { 0 -> maxOf(1f - kotlin.math.abs(t - .22f) / .05f, 1f - kotlin.math.abs(t - .36f) / .05f, 0f); 1, 2 -> ramp(t, .08f, .16f) * (1f - ramp(t, .85f, .93f)); else -> ramp(t, .08f, .18f) * (1f - ramp(t, .62f, .7f)) }
+        val seen = ramp(t, .02f, .1f) * (1f - ramp(t, if (k == 3) .68f else .88f, if (k == 3) .78f else .98f))
+        val x = when (k) { 0 -> .82f; 1 -> .4f; 2 -> .18f; else -> .55f }
+        val y = when (k) { 3 -> .22f + .5f * ramp(t, .2f, .6f); 2 -> .8f - .5f * slide; else -> .72f }
+        Box(Modifier.offset(x = w * x - 22.dp, y = (if (k == 3) sh else fh) * y - 22.dp).size(44.dp).graphicsLayer { alpha = seen; val s = 1.15f - press * .3f; scaleX = s; scaleY = s }.clip(CircleShape).background(Color.White.copy(alpha = .35f + press * .35f)).border(2.dp, Color.White, CircleShape))
     }
 }
 
-/** раскрытый телефон сгибается и встаёт на стол: видео наверху, кнопки внизу */
+/** ролик уходит с телефона на телевизор, а на телефоне остаётся пульт */
 @Composable
-private fun FoldScene() {
+private fun TvScene() {
     val h = hx
-    val t = loop(7_000)
-    val bend = ramp(t, .16f, .32f) * (1f - ramp(t, .88f, .98f))
-    val d = LocalDensity.current.density
-    BoxWithConstraints(Modifier.fillMaxSize().background(h.surface2), contentAlignment = Alignment.Center) {
-        val w = minOf(maxWidth - 48.dp, (maxHeight - 40.dp) / 1.2f, 380.dp); val half = w * .6f
-        val edge = Color(0xFF3A4049)
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.width(w).height(half).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(Color.Black).border(2.dp, edge, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)), contentAlignment = Alignment.Center) {
-                Frame(Modifier.fillMaxWidth().aspectRatio(16f / 9f).padding(horizontal = 2.dp), 0.dp) {
-                    Buttons(Color.White, w * .15f, Modifier.align(Alignment.Center).fillMaxWidth(.8f).graphicsLayer { alpha = bend })
+    val t = loop(8_500)
+    val tap = (1f - kotlin.math.abs(t - .16f) / .07f).coerceAtLeast(0f)
+    val fly = ramp(t, .2f, .36f) * (1f - ramp(t, .93f, .99f))
+    val edge = Color(0xFF3A4049)
+    BoxWithConstraints(Modifier.fillMaxSize().background(h.surface2)) {
+        val w = maxWidth; val sh = maxHeight
+        // высокое место — телефон под телевизором, широкое — рядом
+        val under = sh > w * .8f
+        val ph = if (under) sh * .45f else sh * .62f; val pw = ph * .52f
+        val tw = if (under) minOf(w - 40.dp, (sh - ph - 62.dp) * 16f / 9f) else minOf(w - pw - 64.dp, sh * .68f * 16f / 9f)
+        val th = tw * 9f / 16f
+        val tx = if (under) (w - tw) / 2 else (w - tw - pw - 24.dp) / 2
+        val ty = if (under) (sh - th - ph - 30.dp) / 2 else (sh - th - 14.dp) / 2
+        val px = if (under) (w - pw) / 2 else tx + tw + 24.dp
+        val py = if (under) ty + th + 30.dp else ty + th + 14.dp - ph
+        // телевизор на подставке
+        Box(Modifier.offset(tx + tw * .5f - 5.dp, ty + th).size(10.dp, 11.dp).background(edge))
+        Box(Modifier.offset(tx + tw * .36f, ty + th + 11.dp).size(tw * .28f, 3.dp).clip(CircleShape).background(edge))
+        Box(Modifier.offset(tx, ty).size(tw, th).clip(RoundedCornerShape(8.dp)).background(Color.Black).border(2.dp, edge, RoundedCornerShape(8.dp)))
+        // телефон
+        val body = RoundedCornerShape(14.dp)
+        Box(Modifier.offset(px, py).size(pw, ph).clip(body).background(h.page).border(2.dp, edge, body)) {
+            val fh = (pw - 4.dp) * 9f / 16f
+            Box(Modifier.padding(start = 2.dp, end = 2.dp, top = 12.dp).fillMaxWidth().height(fh).background(Color.Black), contentAlignment = Alignment.Center) {
+                Icon(Lucide.Cast, null, Modifier.size(20.dp).graphicsLayer { alpha = fly }, tint = h.link)
+            }
+            Column(Modifier.padding(start = 10.dp, end = 10.dp, top = fh + 22.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Box(Modifier.fillMaxWidth(.8f).height(6.dp).clip(CircleShape).background(h.segOn)); Box(Modifier.fillMaxWidth(.5f).height(5.dp).clip(CircleShape).background(h.seg))
+            }
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = ph * .1f).size(pw * .34f).graphicsLayer { alpha = .25f + .75f * fly }.clip(CircleShape).background(h.accent), contentAlignment = Alignment.Center) { Icon(Lucide.Pause, null, Modifier.size(pw * .17f), tint = h.onAccent) }
+        }
+        // сам ролик: из телефона — на телевизор
+        fun mid(a: Dp, b: Dp) = a + (b - a) * fly
+        val pf = pw - 4.dp
+        Frame(Modifier.offset(mid(px + 2.dp, tx + 2.dp), mid(py + 12.dp, ty + 2.dp)).size(mid(pf, tw - 4.dp), mid(pf * 9f / 16f, th - 4.dp)), 6.dp * fly) {
+            Text("4K", style = T.label, color = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(10.dp).graphicsLayer { alpha = ramp(fly, .8f, 1f) }.clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = .6f)).padding(horizontal = 8.dp, vertical = 3.dp))
+            Bar(.3f + t * .06f, null, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 6.dp).graphicsLayer { alpha = ramp(fly, .8f, 1f) })
+        }
+        // касание значка трансляции
+        Box(Modifier.offset(px + pw - 27.dp, py + 15.dp).size(22.dp).graphicsLayer { alpha = 1f - ramp(fly, 0f, .3f); val s = 1f + tap * .25f; scaleX = s; scaleY = s }.clip(CircleShape).background(if (tap > 0f) h.accent else Color.Black.copy(alpha = .6f)), contentAlignment = Alignment.Center) {
+            Icon(Lucide.Cast, null, Modifier.size(13.dp), tint = if (tap > 0f) h.onAccent else Color.White)
+        }
+    }
+}
+
+/** лента идёт сама, по кругу */
+@Composable
+private fun FeedScene() {
+    val h = hx
+    val t = loop(16_000)
+    val films = listOf(
+        Triple(R.drawable.welcome_sintel, "Sintel", "14:48"), Triple(R.drawable.welcome_spring, "Spring", "7:44"),
+        Triple(R.drawable.welcome_steel, "Tears of Steel", "12:14"), Triple(R.drawable.welcome_frame, "Big Buck Bunny", "10:34"),
+    )
+    BoxWithConstraints(Modifier.fillMaxSize().background(h.surface2)) {
+        val tw = minOf(maxWidth * .44f, 220.dp); val th = tw * 9f / 16f; val step = th + 14.dp
+        val rows = (maxHeight / step).toInt() + 2
+        Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).graphicsLayer { translationY = -t * (step * films.size).toPx() }) {
+            repeat(films.size + rows) { i ->
+                val (img, name, len) = films[i % films.size]
+                Row(Modifier.fillMaxWidth().height(step).padding(start = 16.dp, end = 16.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Frame(Modifier.size(tw, th), 10.dp, img) {
+                        Text(len, style = T.data, color = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = .7f)).padding(horizontal = 5.dp, vertical = 1.dp))
+                    }
+                    Column(Modifier.padding(start = 14.dp)) {
+                        Text(name, style = T.row, color = h.ink, maxLines = 2)
+                        Text("Blender", style = T.meta, color = h.faint, modifier = Modifier.padding(top = 2.dp))
+                    }
                 }
             }
-            // нижняя половина ложится на стол
-            Column(
-                Modifier.width(w).height(half).graphicsLayer { transformOrigin = TransformOrigin(.5f, 0f); rotationX = -52f * bend; cameraDistance = 9f * d }
-                    .clip(RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)).background(h.surface2).border(2.dp, edge, RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)).padding(horizontal = 22.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                Text("Big Buck Bunny", style = T.h2, color = h.ink, maxLines = 1)
-                Bar(.3f + t * .05f, null, back = h.line)
-                Buttons(h.ink, w * .17f)
-            }
         }
+        // края ленты уходят в тень
+        Box(Modifier.fillMaxWidth().height(36.dp).background(Brush.verticalGradient(listOf(h.surface2, h.surface2.copy(alpha = 0f)))))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp).background(Brush.verticalGradient(listOf(h.surface2.copy(alpha = 0f), h.surface2))))
     }
 }
 
@@ -432,35 +508,33 @@ private fun AccountScene() {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val beside = maxWidth >= 480.dp || maxHeight < 290.dp
         val tall = beside && maxHeight >= 290.dp
+        val short = beside && !tall // узкие карточки: в строку помещается одно слово-два
+        val free = if (short) listOf(tr("Ролики до 4K"), tr("Своя лента"), tr("Загрузки")) else listOf(tr("Поиск и ролики до 4K"), tr("История и рекомендации"), tr("Загрузки и подборки"))
+        val more = if (short) listOf(tr("Подписки"), tr("Уведомления"), tr("Комментарии")) else listOf(tr("Подписки и лента YouTube"), tr("Уведомления о новых роликах"), tr("Лайки и комментарии"))
+        val none = tr("Без аккаунта")
+        val plus = if (short) tr("Со входом") else tr("Со входом — ещё и")
+        // «Benachrichtigungen» рвалось посреди слова: шрифт — по самой длинной строке, в обеих карточках один
+        val tm = androidx.compose.ui.text.rememberTextMeasurer()
+        val room = with(LocalDensity.current) { ((maxWidth - 12.dp) / 2 - 24.dp).toPx() to ((maxWidth - 12.dp) / 2 - 47.dp).toPx() }
+        fun fit(st: androidx.compose.ui.text.TextStyle, l: List<String>, w: Float) = if (!short) st else (w / l.maxOf { tm.measure(it, st).size.width }).coerceIn(.7f, 1f).let { st.copy(fontSize = st.fontSize * it) }
+        val headStyle = fit(if (short) T.h2 else T.title, listOf(none, plus), room.first)
+        val lineStyle = fit(if (short) T.label else T.body, free + more, room.second)
         @Composable fun one(m: Modifier, icon: ImageVector, t: String, l: List<String>) = Column(m.card(h).padding(horizontal = if (maxHeight < 290.dp) 12.dp else 16.dp, vertical = 12.dp), verticalArrangement = if (tall) Arrangement.SpaceBetween else Arrangement.Center) {
             if (tall) Box(Modifier.size(48.dp).clip(CircleShape).background(h.segOn), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(24.dp), tint = h.link) }
             Column {
-                Text(t, style = if (beside && !tall) T.h2 else T.title, color = h.ink)
+                Text(t, style = headStyle, color = h.ink)
                 l.forEach { s ->
-                    Row(Modifier.padding(top = 8.dp)) {
-                        Icon(Lucide.Check, null, Modifier.padding(top = 2.dp).size(16.dp), tint = h.link)
-                        Text(s, style = if (beside && !tall) T.label else T.body, color = h.ink2, modifier = Modifier.padding(start = 6.dp))
+                    Row(Modifier.padding(top = 8.dp), verticalAlignment = if (short) Alignment.CenterVertically else Alignment.Top) {
+                        Icon(Lucide.Check, null, Modifier.padding(top = if (short) 0.dp else 2.dp).size(16.dp), tint = h.link)
+                        Text(s, style = lineStyle, color = h.ink2, modifier = Modifier.padding(start = 6.dp))
                     }
                 }
             }
         }
-        val short = beside && !tall // узкие карточки: в строку помещается одно слово-два
-        val free = if (short) listOf(tr("Ролики до 4K"), tr("Своя лента"), tr("Загрузки")) else listOf(tr("Поиск и ролики до 4K"), tr("История и рекомендации"), tr("Загрузки и подборки"))
-        val more = if (short) listOf(tr("Подписки"), tr("Лайки"), tr("Комментарии")) else listOf(tr("Ваши подписки"), tr("Лента и история YouTube"), tr("Лайки и комментарии"))
-        val plus = if (short) tr("Со входом") else tr("Со входом — ещё и")
         if (beside) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            one(Modifier.weight(1f).fillMaxHeight(), Lucide.Smartphone, tr("Без аккаунта"), free); one(Modifier.weight(1f).fillMaxHeight(), Lucide.UserRound, plus, more)
+            one(Modifier.weight(1f).fillMaxHeight(), Lucide.Smartphone, none, free); one(Modifier.weight(1f).fillMaxHeight(), Lucide.UserRound, plus, more)
         } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            one(Modifier.fillMaxWidth().weight(1f), Lucide.Smartphone, tr("Без аккаунта"), free); one(Modifier.fillMaxWidth().weight(1f), Lucide.UserRound, plus, more)
+            one(Modifier.fillMaxWidth().weight(1f), Lucide.Smartphone, none, free); one(Modifier.fillMaxWidth().weight(1f), Lucide.UserRound, plus, more)
         }
     }
-}
-
-/** Язык угадали по телефону; не угадали — второй язык в одно касание */
-@Composable
-private fun LangSwitch() {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val other = com.hubme.player.data.Lang.ALL.first { it.first != com.hubme.player.data.Lang.code }
-    Text(other.second, style = T.meta, color = hx.ink2, maxLines = 1,
-        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { com.hubme.player.data.Lang.pick(ctx, other.first) }.padding(horizontal = 10.dp, vertical = 8.dp))
 }

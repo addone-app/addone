@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -84,6 +85,7 @@ import com.composables.icons.lucide.Pause
 import com.composables.icons.lucide.EllipsisVertical
 import com.composables.icons.lucide.Volume2
 import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.ChevronDown
 import com.hubme.player.Graph
 import com.hubme.player.R
 import com.hubme.player.data.Fmt
@@ -159,7 +161,8 @@ fun Btn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: 
     ) {
         if (busy) { CircularProgressIndicator(Modifier.size(14.dp), color = fg, strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
         else if (icon != null) { Icon(icon, null, Modifier.size(16.dp), tint = fg); Spacer(Modifier.width(7.dp)) }
-        Text(text, style = T.label, color = fg.copy(alpha = if (enabled) 1f else 0.5f), maxLines = 1)
+        // в языке подлиннее места может не хватить: надпись чуть мельче, но целиком
+        Text(text, style = T.label, color = fg.copy(alpha = if (enabled) 1f else 0.5f), maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(10.sp, T.label.fontSize, .5.sp))
     }
 }
 
@@ -410,9 +413,9 @@ fun TapMenu(onDismiss: () -> Unit, width: androidx.compose.ui.unit.Dp = 320.dp, 
 
 /** простое меню-список (⋮ у ролика, «Главы», «Скачать…») — у пальца, см. TapMenu */
 @Composable
-fun SheetMenu(title: String?, items: List<MenuItem>, onDismiss: () -> Unit, header: (@Composable () -> Unit)? = null) {
+fun SheetMenu(title: String?, items: List<MenuItem>, onDismiss: () -> Unit, width: androidx.compose.ui.unit.Dp = 320.dp, header: (@Composable () -> Unit)? = null) {
     val h = hx
-    TapMenu(onDismiss) {
+    TapMenu(onDismiss, width) {
         header?.invoke()
         if (title != null) Text(title, style = T.h2, color = h.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
         items.forEach { it ->
@@ -430,6 +433,21 @@ fun SheetMenu(title: String?, items: List<MenuItem>, onDismiss: () -> Unit, head
             }
         }
     }
+}
+
+/** язык приложения: сейчас выбранный и список у пальца */
+@Composable
+fun LangPick(style: androidx.compose.ui.text.TextStyle = T.body) {
+    val h = hx; val lang = com.hubme.player.data.Lang; val ctx = androidx.compose.ui.platform.LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    val now = lang.ALL.first { it.first == lang.code }.second
+    // стрелка — ровно по краю того, что рядом; поле вокруг только для пальца
+    Row(Modifier.offset(x = 10.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = tr("Язык")) { open = true }.heightIn(min = 40.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(now, style = style, color = h.ink2, maxLines = 1)
+        Icon(Lucide.ChevronDown, null, Modifier.padding(start = 4.dp).size(16.dp), tint = h.ink2)
+    }
+    if (open) SheetMenu(tr("Язык"), listOf(MenuItem(tr("Как в телефоне"), checked = lang.choice.isEmpty()) { lang.pick(ctx, "") }) +
+        lang.ALL.map { (c, n) -> MenuItem(n, checked = lang.choice == c) { lang.pick(ctx, c) } }, { open = false }, width = 220.dp)
 }
 
 @Composable

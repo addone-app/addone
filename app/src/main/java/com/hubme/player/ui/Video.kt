@@ -933,11 +933,11 @@ fun SettingsSheet(onDismiss: () -> Unit) {
                     }
                     val left = p.sleepAt?.let { ((it - System.currentTimeMillis()) / 60_000L).coerceAtLeast(0) + 1 }
                     row(Lucide.Timer, tr("Таймер сна"), when { left != null -> tr("через {0} мин", left); p.sleepEnd -> tr("в конце ролика"); else -> tr("выкл") }, { page = "sleep" })
-                    row(Lucide.Repeat, tr("Дальше само"), p.auto.label.lowercase(), { page = "auto" })
+                    row(Lucide.Repeat, tr("Дальше само"), com.hubme.player.data.Lang.inner(p.auto.label), { page = "auto" })
                     row(Lucide.Repeat1, tr("Повтор ролика"), null, { e.setRepeat(!p.repeat) }) {
                         Switch(checked = p.repeat, onCheckedChange = { e.setRepeat(it) }, colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
                     }
-                    row(Lucide.AudioLines, tr("Ровная громкость"), null, { e.setStable(!p.stable) }) {
+                    if (e.hasStable) row(Lucide.AudioLines, tr("Ровная громкость"), null, { e.setStable(!p.stable) }) {
                         Switch(checked = p.stable, onCheckedChange = { e.setStable(it) }, colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
                     }
                     row(Lucide.FastForward, tr("Перемотка двойным касанием"), tr("{0} с", p.step), { page = "step" })

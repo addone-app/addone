@@ -27,4 +27,11 @@ class UpdatesTest {
         assertNull(Updates.parse("")); assertNull(Updates.parse("<html>404</html>")); assertNull(Updates.parse("[]")); assertNull(Updates.parse("""{"code":21,"name":"1.20","url":"https://x"}"""))
         assertNull(Updates.parse(body().replace(sha, "abc")))
     }
+
+    /** новые ролики: днём каждые 15 минут, ночью, в энергосбережении и с дайджестом — раз в час */
+    @Test fun notifPace() {
+        assertTrue(NotifCenter.due(15, night = false, saver = false, digest = false)); assertTrue(!NotifCenter.due(2, false, false, false))
+        for ((n, s, d) in listOf(Triple(true, false, false), Triple(false, true, false), Triple(false, false, true))) { assertTrue(!NotifCenter.due(45, n, s, d)); assertTrue(NotifCenter.due(60, n, s, d)) }
+        assertTrue("часы перевели назад", NotifCenter.due(-30, true, true, true))
+    }
 }

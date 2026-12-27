@@ -331,7 +331,7 @@ fun NotifSetup(onDismiss: () -> Unit) {
             Text(tr("Звук и вид в настройках Android"), style = T.body.copy(fontSize = 15.sp), color = h.ink, modifier = Modifier.weight(1f))
             Icon(Lucide.ChevronRight, null, Modifier.size(18.dp), tint = h.faint)
         }
-        Text(tr("Какие каналы присылают новое, решает колокольчик у канала на YouTube. Проверяем раз в час."), style = T.meta, color = h.faint, modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 8.dp))
+        Text(tr("Какие каналы присылают новое, решает колокольчик у канала на YouTube. Проверяем раз в 15 минут, ночью — раз в час."), style = T.meta, color = h.faint, modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 8.dp))
     }
 }
 

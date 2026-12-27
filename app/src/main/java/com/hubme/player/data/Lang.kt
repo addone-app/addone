@@ -17,9 +17,13 @@ import java.util.Locale
  * [code] и словарь — состояние Compose: язык сменили — экраны перерисовались сами, ролик не прерывается.
  */
 object Lang {
-    val ALL = listOf("ru" to "Русский", "en" to "English")
-    /** языки телефона, при которых привычнее русский; у остальных — английский */
-    private val RUSSIAN = setOf("ru", "be", "kk", "ky", "uz", "tg", "tk")
+    val ALL = listOf(
+        "id" to "Bahasa Indonesia", "de" to "Deutsch", "en" to "English", "es" to "Español", "fr" to "Français", "it" to "Italiano", "uz" to "Oʻzbekcha",
+        "pl" to "Polski", "pt" to "Português", "vi" to "Tiếng Việt", "tr" to "Türkçe", "kk" to "Қазақша", "ru" to "Русский", "uk" to "Українська",
+        "hi" to "हिन्दी", "ja" to "日本語", "ko" to "한국어",
+    )
+    /** перевода нет, а русский привычнее английского */
+    private val RUSSIAN = setOf("be", "ky", "tg", "tk")
 
     var code by mutableStateOf("ru"); private set
     /** выбранный руками; пусто — как в телефоне */
@@ -31,7 +35,10 @@ object Lang {
     /** страна телефона: у языка, выбранного для приложения, страны нет */
     var region = ""; private set
 
-    fun of(phone: String) = if (phone in RUSSIAN) "ru" else "en"
+    fun of(phone: String): String {
+        val l = if (phone == "in") "id" else phone // индонезийский Android называет по-старому
+        return if (ALL.any { it.first == l }) l else if (l in RUSSIAN) "ru" else "en"
+    }
 
     fun init(ctx: Context, p: Prefs) { prefs = p; refresh(ctx) }
 
@@ -41,7 +48,7 @@ object Lang {
         val own = if (lm != null && Build.VERSION.SDK_INT >= 33) lm.applicationLocales.let { if (it.isEmpty) "" else it[0].language } else prefs?.get("lang", "") ?: ""
         val phone = (if (lm != null && Build.VERSION.SDK_INT >= 33) lm.systemLocales else Resources.getSystem().configuration.locales).let { if (it.isEmpty) Locale.getDefault() else it[0] }
         region = phone.country
-        choice = own.takeIf { o -> ALL.any { it.first == o } } ?: ""
+        choice = (if (own == "in") "id" else own).takeIf { o -> ALL.any { it.first == o } } ?: ""
         set(ctx, choice.ifEmpty { of(phone.language) })
     }
 
@@ -55,11 +62,14 @@ object Lang {
         if (c == code && (c == "ru" || dict.isNotEmpty())) { ready = true; return }
         dict = if (c == "ru") emptyMap() else try { parse(ctx.assets.open("lang/$c.json").bufferedReader().use { it.readText() }) } catch (e: Exception) { Journal.log("язык: словарь $c не прочитан — ${e.message}"); emptyMap() }
         code = c
-        if (ready) try { com.hubme.player.Graph.repo.mixesLang() } catch (_: Exception) { }
+        if (ready) try { com.hubme.player.Graph.repo.langChanged() } catch (_: Exception) { }
         ready = true
     }
 
     fun parse(json: String): Map<String, String> = Json.decodeFromString(json)
+
+    /** подпись посреди фразы — со строчной; в немецком так нельзя: «neue aus Abos» */
+    fun inner(s: String) = if (code == "de") s else s.lowercase(locale)
 
     internal fun find(key: String): String? = dict[key]
     /** для проверок */

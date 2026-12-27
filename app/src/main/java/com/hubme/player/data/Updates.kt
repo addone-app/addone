@@ -209,13 +209,14 @@ object Updates {
     /** то же приложение, новее и подписано нашим ключом; иначе — почему нет */
     private fun verify(ctx: Context, f: File, r: Release): String? {
         val pm = ctx.packageManager
-        val flag = PackageManager.GET_SIGNING_CERTIFICATES
-        fun keys(p: PackageInfo?) = p?.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+        @Suppress("DEPRECATION") val flag = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        @Suppress("DEPRECATION") fun keys(p: PackageInfo?) = (if (Build.VERSION.SDK_INT >= 28) p?.signingInfo?.apkContentsSigners else p?.signatures)?.map { it.toCharsString() }?.toSet().orEmpty()
+        fun code(p: PackageInfo) = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(p)
         val got = pm.getPackageArchiveInfo(f.path, flag) ?: return tr("Файл обновления повреждён — ничего не установлено")
         val me = pm.getPackageInfo(ctx.packageName, flag)
         return when {
             got.packageName != ctx.packageName || keys(got).isEmpty() || keys(got) != keys(me) -> { f.delete(); tr("Это не наше обновление — ничего не установлено") }
-            got.longVersionCode <= me.longVersionCode || got.longVersionCode != r.code.toLong() -> { f.delete(); tr("В файле не та версия — ничего не установлено") }
+            code(got) <= code(me) || code(got) != r.code.toLong() -> { f.delete(); tr("В файле не та версия — ничего не установлено") }
             else -> null
         }
     }
@@ -225,7 +226,7 @@ object Updates {
         val p = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(ctx.packageName); setSize(f.length())
             // приложение обновляет само себя — Android 12+ разрешает без лишнего вопроса; не разрешит — спросит
-            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = pi.createSession(p)
         pi.openSession(id).use { s ->

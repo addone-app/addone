@@ -123,7 +123,7 @@ private fun SortChips(v: CommentsView) {
     if (pg.sortTokens.size <= 1) return
     Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         pg.sortTokens.forEachIndexed { i, (title, _) ->
-            Chip(if (i == 0) tr("Популярные") else if (title.contains("Нов", true) || title.contains("new", true)) tr("Новые") else title, (v.cs?.sort ?: 0) == i) { Graph.repo.loadComments(i, force = true) }
+            Chip(if (i == 0) tr("Популярные") else if (i == 1) tr("Новые") else title, (v.cs?.sort ?: 0) == i) { Graph.repo.loadComments(i, force = true) }
         }
     }
 }
@@ -227,7 +227,7 @@ private fun CommentItem(cm: Comment, logged: Boolean, reply: Boolean = false) {
             }
             if (!reply && cm.replyCount > 0 && cm.repliesToken != null) {
                 Text(
-                    if (repliesOpen) tr("Скрыть ответы") else "${cm.replyCount} ${com.hubme.player.data.Fmt.plural(cm.replyCount.toLong(), "ответ", "ответа", "ответов")}",
+                    if (repliesOpen) tr("Скрыть ответы") else com.hubme.player.data.Fmt.count(cm.replyCount.toLong(), com.hubme.player.data.Fmt.plural(cm.replyCount.toLong(), "ответ", "ответа", "ответов")),
                     style = T.label, color = h.link,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { Graph.repo.toggleReplies(cm) }.padding(vertical = 6.dp, horizontal = 6.dp),
                 )

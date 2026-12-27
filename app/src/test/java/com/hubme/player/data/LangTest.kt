@@ -10,6 +10,8 @@ import java.io.File
 class LangTest {
     private val main = listOf(File("src/main"), File("app/src/main")).first { it.isDirectory }
     private val en by lazy { Lang.parse(File(main, "assets/lang/en.json").readText()) }
+    /** все словари приложения: русский — язык самого кода, у остальных по файлу */
+    private val all by lazy { Lang.ALL.map { it.first }.filter { it != "ru" }.associateWith { l -> File(main, "assets/lang/$l.json").let { f -> assertTrue("нет словаря $l", f.isFile); Lang.parse(f.readText()) } } }
     private val cyr = Regex("[а-яё]", RegexOption.IGNORE_CASE)
     private fun unescape(s: String) = Regex("""\\u([0-9A-Fa-f]{4})""").replace(s) { it.groupValues[1].toInt(16).toChar().toString() }.replace("\\\"", "\"").replace("\\n", "\n")
     private val keys by lazy {
@@ -21,11 +23,25 @@ class LangTest {
     }
     @After fun back() = Lang.use("ru", emptyMap())
 
-    @Test fun everyPhraseIsTranslated() { assertTrue(keys.size > 500); assertEquals(emptySet<String>(), keys - en.keys) }
-    @Test fun nothingExtra() = assertEquals(emptySet<String>(), en.keys - keys)
+    @Test fun everyPhraseIsTranslated() { assertTrue(keys.size > 500); all.forEach { (l, d) -> assertEquals(l, emptySet<String>(), keys - d.keys) } }
+    @Test fun nothingExtra() = all.forEach { (l, d) -> assertEquals(l, emptySet<String>(), d.keys - keys) }
     @Test fun placeholdersMatch() {
         val ph = Regex("""\{\d\}""")
-        en.forEach { (k, v) -> assertEquals(k, ph.findAll(k).map { it.value }.sorted().toList(), ph.findAll(v).map { it.value }.sorted().toList()); assertTrue(v, !cyr.containsMatchIn(v) && v.isNotBlank()) }
+        all.forEach { (l, d) -> d.forEach { (k, v) ->
+            assertEquals("$l: $k", ph.findAll(k).map { it.value }.sorted().toList(), ph.findAll(v).map { it.value }.sorted().toList())
+            assertTrue("$l: $k → $v", v.isNotBlank() && (l == "uk" || l == "kk" || !cyr.containsMatchIn(v)))
+        } }
+    }
+    /** форм слова после числа — сколько нужно языку: одна, две или три */
+    @Test fun pluralFormsMatch() {
+        val one = setOf("uz", "kk", "tr", "id", "vi", "ja", "ko"); val three = setOf("uk", "pl")
+        all.forEach { (l, d) -> d.filterKeys { it.count { c -> c == '|' } == 2 }.forEach { (k, v) -> assertEquals("$l: $k → $v", if (l in one) 1 else if (l in three) 3 else 2, v.split('|').size) } }
+    }
+    /** язык есть в списке → он есть и в настройках телефона, и в ресурсах */
+    @Test fun everywhereTheSameLanguages() {
+        val cfg = Regex("""android:name="(\w+)"""").findAll(File(main, "res/xml/locales_config.xml").readText()).map { it.groupValues[1] }.toSet()
+        assertEquals(Lang.ALL.map { it.first }.toSet(), cfg)
+        Lang.ALL.map { it.first }.filter { it != "en" }.forEach { l -> assertTrue("нет values-$l", File(main, "res/values-${if (l == "id") "in" else l}/strings.xml").isFile) }
     }
     /** на экранах не осталось русских слов мимо словаря (журнал и разбор ответов YouTube — не экран) */
     @Test fun noBareRussianOnScreens() {
@@ -44,6 +60,11 @@ class LangTest {
         assertEquals("199M views", shortViews("199,454,464 views")); assertEquals("1.2M views", shortViews("1.2M views"))
         assertEquals("Ad skipped · 1:10", tr("Реклама пропущена · {0}", "1:10"))
     }
-    @Test fun numbersInRussian() { assertEquals("1,2 млн просмотров", Fmt.views(1_200_000)); assertEquals("21 ролик", Fmt.videos(21)); assertEquals("199 млн просмотров", shortViews("199 454 464 просмотра")) }
-    @Test fun phoneLanguage() { assertEquals("ru", Lang.of("ru")); assertEquals("ru", Lang.of("uz")); assertEquals("en", Lang.of("en")); assertEquals("en", Lang.of("de")) }
+    @Test fun numbersInRussian() { assertEquals("1,2\u00a0млн просмотров", Fmt.views(1_200_000)); assertEquals("21 ролик", Fmt.videos(21)); assertEquals("199\u00a0млн просмотров", shortViews("199 454 464 просмотра")) }
+    @Test fun phoneLanguage() { listOf("ru" to "ru", "uz" to "uz", "de" to "de", "in" to "id", "ky" to "ru", "sv" to "en", "zh" to "en").forEach { (phone, app) -> assertEquals(phone, app, Lang.of(phone)) } }
+    @Test fun viewsInOtherLanguages() {
+        fun v(l: String, s: String) = Lang.use(l, all.getValue(l)).let { shortViews(s) }
+        assertEquals("조회수 62억회", v("ko", "조회수 6,185,205,762회")); assertEquals("62億回視聴", v("ja", "6,185,205,762回視聴"))
+        assertEquals("16\u00a0Mio. Aufrufe", v("de", "16.302.097 Aufrufe")); assertEquals("3\u00a0603 tomoshabin", v("uz", "3\u00a0603 tomoshabin"))
+    }
 }
