@@ -4,7 +4,7 @@
 
 Ad-free YouTube player for Android. YouTube without ads: no ads before a video, no ads in the middle. Free, open source, no account needed.
 
-**[Download the APK](https://github.com/addone-app/addone/releases/latest)** · Android 8 or newer, 64-bit phones · [По-русски](#youtube-без-рекламы-на-android)
+**[Download the APK](https://github.com/addone-app/addone/releases/latest)** · Android 8 or newer, phone, tablet or Android TV · [По-русски](#youtube-без-рекламы-на-android)
 
 ## Why aDDone
 
@@ -23,16 +23,21 @@ Ad-free YouTube player for Android. YouTube without ads: no ads before a video, 
 - **Picture-in-picture**, double-tap seek, hold for 2× speed, chapters, subtitles, audio tracks.
 - **Downloads** for watching offline.
 - **Casting to a TV** over your Wi-Fi: DLNA TVs such as Samsung up to 4K, Chromecast up to 1080p. Pause, seek, volume and the next video are on your phone.
+- **Android TV and Google TV:** the same app on your TV or box, run entirely from the remote.
 - **Your account, if you want it:** subscriptions, likes, comments, Watch later.
 - **17 languages:** English, Spanish, Portuguese, German, French, Italian, Polish, Turkish, Russian, Ukrainian, Kazakh, Uzbek, Hindi, Indonesian, Vietnamese, Japanese and Korean. Dark and light themes.
 
 <p align="center"><img src="docs/img/menu.jpg" alt="Settings menu opens where you tap" width="49%"> <img src="docs/img/fold.jpg" alt="Half-folded phone: video on top, controls below" width="49%"></p>
+
+<p align="center"><img src="docs/img/tv.jpg" alt="aDDone on Android TV, controlled with the remote" width="100%"></p>
 
 ## Install
 
 1. Download `aDDone-….apk` from [Releases](https://github.com/addone-app/addone/releases/latest).
 2. Open it. Android will ask to allow installs from your browser or file manager, so allow it once.
 3. Google Play Protect may offer to scan the app. That's normal for apps outside the store.
+
+**On Android TV or Google TV,** take `aDDone-…-tv.apk` from the same page. Move it to the TV on a USB stick or with a file-sending app from the TV's store, then open it in the TV's file manager. The same file fits 32-bit phones. Samsung and LG TVs don't run Android apps: cast to them from your phone.
 
 New versions arrive inside the app: it checks when you open it and once a day, and updates when you tap **Update**.
 
@@ -66,6 +71,8 @@ Kotlin, Jetpack Compose and Media3. You need JDK 21 and the Android SDK (API 36)
 
 - `data/` talks to YouTube, keeps history and builds the feed. `assets/ytserver.py` runs yt-dlp on the phone.
 - `player/` is playback, quality, downloads and casting.
+- `res/raw/ytdlp` is the official [yt-dlp release](https://github.com/yt-dlp/yt-dlp/releases), unchanged.
+- For TVs and 32-bit devices, build with `-Pabi=arm64-v8a,armeabi-v7a`.
 - `ui/` is the interface. Text is written in Russian in the code and translated in `assets/lang/`, one file per language. If a phrase sounds wrong in yours, fix it there or open an issue. Comments are in Russian too.
 
 ## Licence and credits
@@ -82,7 +89,7 @@ aDDone is an independent project. It is not affiliated with YouTube or Google.
 
 aDDone показывает ролики YouTube без рекламы: ни перед роликом, ни посреди него. Бесплатный плеер с открытым кодом, аккаунт не нужен. Приложение полностью на русском.
 
-**[Скачать APK](https://github.com/addone-app/addone/releases/latest)** · Android 8 или новее, 64-битный телефон
+**[Скачать APK](https://github.com/addone-app/addone/releases/latest)** · Android 8 или новее, телефон, планшет или Android TV
 
 ### Почему aDDone
 
@@ -101,6 +108,7 @@ aDDone показывает ролики YouTube без рекламы: ни п�
 - **Картинка в картинке**, перемотка двойным касанием, скорость 2× удержанием, главы, субтитры, выбор языка звука.
 - **Загрузки**, чтобы смотреть без интернета.
 - **На телевизор** через ваш Wi-Fi: телевизоры с DLNA, например Samsung, — до 4K, Chromecast — до 1080p. Пауза, перемотка, громкость и следующий ролик — с телефона.
+- **Android TV и Google TV:** то же приложение на телевизоре или приставке, всё управление — с пульта.
 - **Аккаунт по желанию:** подписки, лайки, комментарии, «Смотреть позже».
 - **17 языков**, среди них русский, украинский, казахский и узбекский. Тёмная и светлая темы.
 
@@ -109,6 +117,8 @@ aDDone показывает ролики YouTube без рекламы: ни п�
 1. Скачайте `aDDone-….apk` со страницы [выпусков](https://github.com/addone-app/addone/releases/latest).
 2. Откройте файл. Android спросит, можно ли ставить приложения из браузера или проводника: разрешите один раз.
 3. Google Play Защита может предложить проверку. Для приложений не из магазина это обычно.
+
+**На Android TV и Google TV** берите на той же странице файл `aDDone-…-tv.apk`. Перенесите его на телевизор флешкой или приложением для передачи файлов из магазина телевизора и откройте в проводнике. Этот же файл подходит 32-битным телефонам. Телевизоры Samsung и LG приложения Android не запускают: на них ролик отправляют с телефона.
 
 Новые версии приходят в само приложение: оно проверяет их при открытии и раз в сутки, а ставит, когда вы нажмёте **«Обновить»**.
 

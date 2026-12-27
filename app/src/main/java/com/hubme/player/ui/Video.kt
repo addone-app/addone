@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -64,6 +63,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -406,7 +415,13 @@ enum class PMode { Full, Flex, Bare, Mini }
 fun PlayerBox(modifier: Modifier = Modifier, mode: PMode = PMode.Full, onCollapse: (() -> Unit)? = null, onPip: (() -> Unit)? = null) {
     // во Flex касание по видео тоже показывает кнопки
     val flex = mode == PMode.Flex
-    val controls = mode == PMode.Full || flex
+    // телевизор: ролик не во весь экран — просто картинка, «ОК» разворачивает; кнопки — во весь экран
+    val tvPage = Tv.on && mode == PMode.Full && !Ui.fullscreen
+    val tvFull = Tv.on && Ui.fullscreen && !Ui.pip
+    val controls = (mode == PMode.Full || flex) && !tvPage
+    val pad = remember { FocusRequester() }
+    val play = remember { FocusRequester() }
+    var onPad by remember { mutableStateOf(false) }
     val mini = mode == PMode.Mini
     val p = LocalP.current
     val e = Graph.engine
@@ -418,16 +433,21 @@ fun PlayerBox(modifier: Modifier = Modifier, mode: PMode = PMode.Full, onCollaps
     // открыто меню (настройки, скорость, трансляция…) — кнопки остаются, отсчёт начнётся, когда его закроют
     val menu = Ui.menus > 0
     // Flex: на паузе кнопки тоже уходят — такие же есть внизу, а кадр должен быть чистым; разложили «столиком» — показать
-    LaunchedEffect(shown, poke, p.playing, scrub, menu, flex) { if (shown && (p.playing || flex) && scrub == null && !menu) { delay(3200); shown = false } }
+    LaunchedEffect(shown, poke, p.playing, scrub, menu, flex) { if (shown && (p.playing || flex) && scrub == null && !menu) { delay(if (Tv.on) 5000 else 3200); shown = false } }
     // жесты не видны — о каждом говорим один раз: первый ролик и первый раз во весь экран
     LaunchedEffect(p.playing, Ui.fullscreen, mode) {
-        if (mode != PMode.Full || !p.playing || p.castTo != null || p.audioOnly) return@LaunchedEffect
+        if (mode != PMode.Full || !p.playing || p.castTo != null || p.audioOnly || Tv.on) return@LaunchedEffect
         delay(4000)
         if (Ui.fullscreen) hintOnce("hintFull", tr("Ведите пальцем вверх-вниз: слева яркость, справа громкость"))
         else hintOnce("hintHold", tr("Держите палец на видео — скорость 2×"))
     }
     LaunchedEffect(flex) { if (flex) { shown = true; poke = System.currentTimeMillis() } }
     val vis = shown || (!flex && (!p.playing || scrub != null))
+    // пульт: кнопки спрятаны — стрелки перематывают, «ОК» ставит на паузу; видны — стрелки ходят по ним
+    LaunchedEffect(tvFull, tvPage, vis, menu) { if (tvPage || tvFull && !vis && !menu) try { pad.requestFocus() } catch (_: IllegalStateException) { } }
+    // кнопки мигнули (подгрузка) — выбор остался на самом видео, и стрелки молчали: вернуть его на «Играть»
+    if (tvFull) LaunchedEffect(vis, menu, onPad) { if (vis && !menu && onPad) repeat(10) { try { if (play.requestFocus()) return@LaunchedEffect } catch (_: IllegalStateException) { }; delay(60) } }
+    androidx.activity.compose.BackHandler(tvFull && vis && p.playing && !menu) { shown = false }
     val stream = p.stream
     val track = p.track
     // верхняя полоса, где система ловит шторку (полоса состояния, даже скрытая, и запас)
@@ -440,6 +460,18 @@ fun PlayerBox(modifier: Modifier = Modifier, mode: PMode = PMode.Full, onCollaps
     val audio = remember(ctx) { ctx.getSystemService(android.media.AudioManager::class.java) }
     BoxWithConstraints(
         modifier.background(Color.Black)
+            .then(if (tvFull) Modifier.onPreviewKeyEvent { ev ->
+                poke = System.currentTimeMillis()
+                if (vis) return@onPreviewKeyEvent false
+                val down = ev.type == KeyEventType.KeyDown
+                when (ev.key) {
+                    Key.DirectionLeft, Key.DirectionRight -> { if (down && p.stream?.live != true) e.stepSkip(if (ev.key == Key.DirectionLeft) -1 else 1); true }
+                    Key.DirectionUp, Key.DirectionDown -> { if (down) shown = true; true }
+                    // по отпусканию: иначе то же нажатие досталось бы кнопке, которая сейчас появится
+                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar -> { if (!down) { e.toggle(); shown = true }; true }
+                    else -> false
+                }
+            }.focusRequester(pad).onFocusChanged { onPad = it.isFocused }.focusable() else Modifier)
             .onGloballyPositioned { c -> val b = c.boundsInWindow(); Ui.videoRect = Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt()) }
     ) {
         val boxW = constraints.maxWidth.toFloat()
@@ -467,7 +499,8 @@ fun PlayerBox(modifier: Modifier = Modifier, mode: PMode = PMode.Full, onCollaps
         // всё поверх картинки тает, пока ролик сворачивают пальцем; в мини-плеере — только картинка, касание — открыть ролик
         if (!mini) Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - (Ui.shrink.value * 4f).coerceIn(0f, 1f) }) {
         // касания
-        Box(
+        if (tvPage) Box(Modifier.fillMaxSize().focusRequester(pad).clickable(onClickLabel = tr("Во весь экран")) { Ui.fullscreen = true })
+        else Box(
             Modifier.fillMaxSize()
                 .semantics { if (controls) onClick(tr("Показать или спрятать кнопки")) { shown = !shown; poke = System.currentTimeMillis(); true } }
                 .pointerInput(boxW, mode) {
@@ -536,7 +569,7 @@ fun PlayerBox(modifier: Modifier = Modifier, mode: PMode = PMode.Full, onCollaps
         else if (p.offline && !p.busy && !mini) OfflineOverlay()
         // пока ролик сворачивают пальцем, управление на видео тает — в мини-плеер уезжает чистая картинка
         if (controls) AnimatedVisibility(vis && !Ui.locked && Ui.flexScrub == null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
-            Controls(flex = flex, big = flex && boxWdp >= 600.dp, onCollapse = onCollapse, onPip = onPip, scrub = scrub, onScrub = { scrub = it; poke = System.currentTimeMillis() }, poke = { poke = System.currentTimeMillis() })
+            Controls(play, flex = flex, big = flex && boxWdp >= 600.dp, onCollapse = onCollapse, onPip = onPip, scrub = scrub, onScrub = { scrub = it; poke = System.currentTimeMillis() }, poke = { poke = System.currentTimeMillis() })
         }
         if (flex) Ui.flexScrub?.let { FlexScrub(stream?.storyboard, it / 1000.0, Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp)) }
         // 2× пока держат палец
@@ -695,7 +728,7 @@ private fun hintOnce(key: String, text: String) {
 private fun zone(o: Offset, w: Float): Int { val f = o.x / w; return if (f < 0.35f) -1 else if (f > 0.65f) 1 else 0 }
 
 @Composable
-private fun Controls(flex: Boolean, big: Boolean, onCollapse: (() -> Unit)?, onPip: (() -> Unit)?, scrub: Long?, onScrub: (Long?) -> Unit, poke: () -> Unit) {
+private fun Controls(play: FocusRequester, flex: Boolean, big: Boolean, onCollapse: (() -> Unit)?, onPip: (() -> Unit)?, scrub: Long?, onScrub: (Long?) -> Unit, poke: () -> Unit) {
     val p = LocalP.current
     val e = Graph.engine
     val fg = Color.White
@@ -707,40 +740,41 @@ private fun Controls(flex: Boolean, big: Boolean, onCollapse: (() -> Unit)?, onP
     else Brush.verticalGradient(0f to Color.Black.copy(alpha = .7f), .3f to Color.Black.copy(alpha = .15f), .65f to Color.Black.copy(alpha = .2f), 1f to Color.Black.copy(alpha = .82f))
     Box(Modifier.fillMaxSize().background(shade)) {
         // сверху: свернуть слева; «только звук», настройки, «картинка в картинке» справа
-        Row(Modifier.fillMaxWidth().align(Alignment.TopStart).padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onCollapse != null) IconBtn(Lucide.ChevronDown, if (Ui.fullscreen) tr("Выйти из полного экрана") else tr("Свернуть"), { if (Ui.fullscreen) Ui.fullscreen = false else onCollapse() }, tint = fg)
+        Row(Modifier.fillMaxWidth().align(Alignment.TopStart).padding(horizontal = if (Tv.on) 24.dp else 4.dp, vertical = if (Tv.on) 14.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onCollapse != null && !Tv.on) IconBtn(Lucide.ChevronDown, if (Ui.fullscreen) tr("Выйти из полного экрана") else tr("Свернуть"), { if (Ui.fullscreen) Ui.fullscreen = false else onCollapse() }, tint = fg)
             // во весь экран — название ролика, как в YouTube
             if (Ui.fullscreen) Text(p.track?.title?.ifBlank { null } ?: p.stream?.title ?: "", style = T.h2, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
             else Spacer(Modifier.weight(1f))
             if (com.hubme.player.player.Cast.available) IconBtn(com.composables.icons.lucide.Lucide.Cast, if (p.castTo != null) tr("Трансляция: {0}", p.castTo) else tr("Транслировать на телевизор"), { Ui.castSheet = true }, tint = if (p.castTo != null) hx.onAccent else fg, back = if (p.castTo != null) hx.accent else null)
-            if (Ui.fullscreen) IconBtn(Lucide.Lock, tr("Заблокировать экран"), { Ui.locked = true; e.flash(tr("Экран заблокирован — нажмите на замок, чтобы снять")) }, tint = fg)
+            if (Ui.fullscreen && !Tv.on) IconBtn(Lucide.Lock, tr("Заблокировать экран"), { Ui.locked = true; e.flash(tr("Экран заблокирован — нажмите на замок, чтобы снять")) }, tint = fg)
             IconBtn(if (p.subLang != null) Lucide.Captions else Lucide.CaptionsOff, if (p.subLang != null) tr("Выключить субтитры") else tr("Субтитры"), { e.toggleCC(); poke() }, tint = if (p.subLang != null) hx.onAccent else fg, back = if (p.subLang != null) hx.accent else null, enabled = p.subs.isNotEmpty() || p.subLang != null)
             // во Flex «только звук» и настройки — на нижней половине, второй раз на видео их нет
             if (!flex) {
                 IconBtn(Lucide.Headphones, if (p.audioOnly) tr("Показать видео") else tr("Только звук"), { e.setAudioOnly(!p.audioOnly); poke() }, tint = if (p.audioOnly) hx.onAccent else fg, back = if (p.audioOnly) hx.accent else null)
                 QualityIcon { Ui.settings = true }
             }
-            if (onPip != null && !p.audioOnly) IconBtn(Lucide.PictureInPicture2, tr("Картинка в картинке"), onPip, tint = fg)
+            if (onPip != null && !p.audioOnly && !Tv.on) IconBtn(Lucide.PictureInPicture2, tr("Картинка в картинке"), onPip, tint = fg)
         }
         // по центру: ⏮ ⟲10 ▶ ⟳10 ⏭ — места не меняются; пока сети нет или ролик не открылся, здесь надпись (OfflineOverlay, ErrorOverlay), кнопки её не закрывают
         if (!((p.offline || p.err != null) && !p.busy)) Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (big) 30.dp else 10.dp)) {
             val sz = if (big) 56 else 44
             IconBtn(Lucide.SkipBack, tr("Предыдущий"), { e.prev(); poke() }, tint = fg, size = sz.dp, iconSize = (sz / 2).dp, back = back)
             SkipIcon(-p.step, enabled = !live, tint = fg, size = sz, back = back) { e.stepSkip(-1); poke() }
-            PlayCircle(p.playing, (p.busy || p.buffering) && !p.hold, { e.toggle(); poke() }, size = if (big) 72.dp else 60.dp)
+            PlayCircle(p.playing, (p.busy || p.buffering) && !p.hold, { e.toggle(); poke() }, size = if (big) 72.dp else 60.dp, modifier = if (Tv.on) Modifier.focusRequester(play) else Modifier)
             SkipIcon(p.step, enabled = !live, tint = fg, size = sz, back = back) { e.stepSkip(1); poke() }
             IconBtn(Lucide.SkipForward, tr("Следующий"), { e.next(); poke() }, tint = fg, size = sz.dp, iconSize = (sz / 2).dp, enabled = p.hasNext, back = back)
         }
         // снизу: время и «во весь экран», под ними шкала; во Flex всё это — на нижней половине, у самого сгиба касаний нет
-        if (!flex) Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp)) {
+        if (!flex) Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = if (Tv.on) 32.dp else 12.dp).padding(bottom = if (Tv.on) 14.dp else 0.dp)) {
+            if (Tv.on) SeekBar(Modifier.tvSeek(!live, poke), onScrub = onScrub) // с пульта: от «Играть» вниз — сразу на шкалу
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Times(scrub = scrub)
                 SleepLeft()
                 if (p.castTo != null) CastName(p.castTo, Modifier.weight(1f).padding(start = 12.dp)) else ChapterLabel(Modifier.weight(1f).padding(start = 8.dp), scrub)
                 if (Ui.fullscreen) FsLikes()
-                IconBtn(if (Ui.fullscreen) Lucide.Minimize2 else Lucide.Maximize2, if (Ui.fullscreen) tr("Выйти из полного экрана") else tr("Во весь экран"), { Ui.fullscreen = !Ui.fullscreen }, tint = fg, size = 40.dp, iconSize = 18.dp)
+                if (!Tv.on) IconBtn(if (Ui.fullscreen) Lucide.Minimize2 else Lucide.Maximize2, if (Ui.fullscreen) tr("Выйти из полного экрана") else tr("Во весь экран"), { Ui.fullscreen = !Ui.fullscreen }, tint = fg, size = 40.dp, iconSize = 18.dp)
             }
-            SeekBar(onScrub = onScrub)
+            if (!Tv.on) SeekBar(onScrub = onScrub)
         }
     }
 }
@@ -858,7 +892,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ErrorOverlay(err: String
     Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = .75f)).fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(err, style = T.body, color = Color.White, modifier = Modifier.widthIn(max = 320.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         val ctx = androidx.compose.ui.platform.LocalContext.current
-        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(top = 14.dp).tvInside(err), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Btn(tr("Попробовать снова"), { Graph.engine.load(true) }, kind = BtnKind.Primary, small = true)
             // что именно не вышло — в журнале; отсюда его проще всего отправить
             Btn(tr("Журнал"), { com.hubme.player.data.Journal.share(ctx) }, small = true)
@@ -892,8 +926,9 @@ fun SettingsSheet(onDismiss: () -> Unit) {
     val e = Graph.engine
     var page by remember { mutableStateOf("main") }
     // у пальца, под шестерёнкой (TapMenu), а не снизу экрана; страницы («Скорость», «Качество») открываются там же
-    TapMenu(onDismiss, width = 340.dp) {
-        Column {
+    // с пульта «Назад» из «Скорости» — к списку настроек, а не сразу к ролику
+    TapMenu({ if (Tv.on && page != "main") page = "main" else onDismiss() }, width = 340.dp, page = page) {
+        Column(Modifier.tvInside(page)) {
             @Composable fun row(icon: androidx.compose.ui.graphics.vector.ImageVector?, label: String, value: String?, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
                 Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 50.dp).padding(horizontal = 18.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (icon != null) { Icon(icon, null, Modifier.size(20.dp), tint = h.ink2); Spacer(Modifier.width(14.dp)) }
@@ -905,7 +940,7 @@ fun SettingsSheet(onDismiss: () -> Unit) {
                 }
             }
             @Composable fun pick(label: String, on: Boolean, hint: String? = null, onClick: () -> Unit) {
-                Row(Modifier.fillMaxWidth().clickable { onClick(); onDismiss() }.padding(horizontal = 20.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row((if (on) Modifier.tvFirst(Unit) else Modifier).fillMaxWidth().clickable { onClick(); onDismiss() }.padding(horizontal = 20.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(32.dp)) { if (on) Icon(Lucide.Check, null, Modifier.size(18.dp), tint = h.link) }
                     // короткая пометка («оригинал», «4K») — справа, длинное пояснение — второй строкой
                     val long = hint != null && hint.length > 12
@@ -918,7 +953,7 @@ fun SettingsSheet(onDismiss: () -> Unit) {
             }
             @Composable fun head(t: String) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconBtn(Lucide.ChevronLeft, tr("Назад"), { page = "main" })
+                    if (Tv.on) Spacer(Modifier.size(12.dp, 40.dp)) else IconBtn(Lucide.ChevronLeft, tr("Назад"), { page = "main" }) // на пульте «Назад» своя
                     Text(t, style = T.h2, color = h.ink)
                 }
             }
@@ -929,26 +964,26 @@ fun SettingsSheet(onDismiss: () -> Unit) {
                     row(Lucide.Captions, tr("Субтитры"), p.subs.firstOrNull { it.id == p.curSub }?.name ?: if (p.subLang != null) tr("нет на этом языке") else if (p.subs.isEmpty()) tr("нет") else tr("выкл"), { page = "subs" })
                     if (p.audios.size > 1) row(Lucide.Languages, tr("Язык звука"), p.audios.firstOrNull { it.lang == p.curLang }?.name ?: tr("исходный"), { page = "lang" })
                     row(Lucide.Headphones, tr("Только звук"), null, { e.setAudioOnly(!p.audioOnly) }) {
-                        Switch(checked = p.audioOnly, onCheckedChange = { e.setAudioOnly(it) }, colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
+                        Switch(checked = p.audioOnly, onCheckedChange = if (Tv.on) null else ({ e.setAudioOnly(it) }), colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
                     }
                     val left = p.sleepAt?.let { ((it - System.currentTimeMillis()) / 60_000L).coerceAtLeast(0) + 1 }
                     row(Lucide.Timer, tr("Таймер сна"), when { left != null -> tr("через {0} мин", left); p.sleepEnd -> tr("в конце ролика"); else -> tr("выкл") }, { page = "sleep" })
                     row(Lucide.Repeat, tr("Дальше само"), com.hubme.player.data.Lang.inner(p.auto.label), { page = "auto" })
                     row(Lucide.Repeat1, tr("Повтор ролика"), null, { e.setRepeat(!p.repeat) }) {
-                        Switch(checked = p.repeat, onCheckedChange = { e.setRepeat(it) }, colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
+                        Switch(checked = p.repeat, onCheckedChange = if (Tv.on) null else ({ e.setRepeat(it) }), colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
                     }
                     if (e.hasStable) row(Lucide.AudioLines, tr("Ровная громкость"), null, { e.setStable(!p.stable) }) {
-                        Switch(checked = p.stable, onCheckedChange = { e.setStable(it) }, colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
+                        Switch(checked = p.stable, onCheckedChange = if (Tv.on) null else ({ e.setStable(it) }), colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
                     }
-                    row(Lucide.FastForward, tr("Перемотка двойным касанием"), tr("{0} с", p.step), { page = "step" })
+                    row(Lucide.FastForward, if (Tv.on) tr("Перемотка") else tr("Перемотка двойным касанием"), tr("{0} с", p.step), { page = "step" })
                     var extrasOn by remember { mutableStateOf(Graph.prefs.get("extras", true)) }
                     row(Lucide.Tv, tr("Заставки и подсказки"), null, { extrasOn = !extrasOn; Graph.prefs.put("extras", extrasOn) }) {
-                        Switch(checked = extrasOn, onCheckedChange = { extrasOn = it; Graph.prefs.put("extras", it) }, colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
+                        Switch(checked = extrasOn, onCheckedChange = if (Tv.on) null else ({ extrasOn = it; Graph.prefs.put("extras", it) }), colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
                     }
                     row(Lucide.MegaphoneOff, tr("Пропускать рекламу в ролике"), null, { e.setSkipAds(!p.skipAds) }) {
-                        Switch(checked = p.skipAds, onCheckedChange = { e.setSkipAds(it) }, colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
+                        Switch(checked = p.skipAds, onCheckedChange = if (Tv.on) null else ({ e.setSkipAds(it) }), colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
                     }
-                    row(Lucide.Signal, tr("Качество в мобильной сети"), if (p.mobileCap == 0) tr("как на Wi-Fi") else tr("до {0}p", p.mobileCap), { page = "cell" })
+                    if (!Tv.on) row(Lucide.Signal, tr("Качество в мобильной сети"), if (p.mobileCap == 0) tr("как на Wi-Fi") else tr("до {0}p", p.mobileCap), { page = "cell" })
                 }
                 "subs" -> {
                     head(tr("Субтитры"))
@@ -987,6 +1022,9 @@ fun SettingsSheet(onDismiss: () -> Unit) {
                 "speed" -> {
                     // 0,25–2× с шагом 0,05: ползунок и частые значения
                     head(tr("Скорость"))
+                    // с пульта — строками: ползунок стрелками не поймать
+                    if (Tv.on) listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { r -> pick(if (r == 1f) tr("Обычная") else "${com.hubme.player.player.rateLabel(r)}×", p.rate == r) { e.setRate(r) } }
+                    else {
                     Text(if (p.rate == 1f) tr("Обычная") else "${com.hubme.player.player.rateLabel(p.rate)}×", style = T.title, color = h.ink, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     androidx.compose.material3.Slider(
                         value = p.rate, onValueChange = { e.setRate(it, quiet = true) }, valueRange = 0.25f..2f, steps = 34,
@@ -996,9 +1034,10 @@ fun SettingsSheet(onDismiss: () -> Unit) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         listOf(0.5f, 1f, 1.25f, 1.5f, 2f).forEach { r -> Chip(if (r == 1f) "1×" else "${com.hubme.player.player.rateLabel(r)}×", p.rate == r) { e.setRate(r) } }
                     }
+                    }
                 }
                 "step" -> {
-                    head(tr("Перемотка двойным касанием"))
+                    head(if (Tv.on) tr("Перемотка") else tr("Перемотка двойным касанием"))
                     listOf(10, 15, 20, 30, 45, 60).forEach { v -> pick(tr("{0} с", v), p.step == v) { e.setStep(v) } }
                 }
                 "cell" -> {

@@ -158,7 +158,7 @@ data class PState(
 }
 
 /** 1,25 · 0,75 · 2 */
-fun rateLabel(r: Float): String = (if (r * 100 % 10 == 0f) "%.1f".format(java.util.Locale.US, r) else "%.2f".format(java.util.Locale.US, r)).removeSuffix(".0").replace('.', ',')
+fun rateLabel(r: Float): String = (if (r * 100 % 10 == 0f) "%.1f".format(java.util.Locale.US, r) else "%.2f".format(java.util.Locale.US, r)).removeSuffix(".0").let(com.hubme.player.data.Fmt::point)
 
 fun qualityLabel(q: String) = when (q) { "auto" -> tr("Авто"); "best" -> tr("Лучшее"); else -> "${q}p" }
 fun qualityBadge(h: Int): String? = when { h >= 4320 -> "8K"; h >= 2160 -> "4K"; h >= 1440 -> "2K"; h >= 720 -> "HD"; else -> null }

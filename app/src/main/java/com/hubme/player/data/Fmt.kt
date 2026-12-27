@@ -37,7 +37,9 @@ object Fmt {
         }
     }
 
-    private fun f(x: Double) = if (x < 10) "%.1f".format(java.util.Locale.ROOT, x).removeSuffix(".0").let { if (Lang.code in DOT) it else it.replace('.', ',') } else Math.round(x).toString()
+    /** дробь — как пишут на языке приложения: 1.5 или 1,5 */
+    fun point(s: String) = if (Lang.code in DOT) s else s.replace('.', ',')
+    private fun f(x: Double) = if (x < 10) "%.1f".format(java.util.Locale.ROOT, x).removeSuffix(".0").let(::point) else Math.round(x).toString()
 
     fun short(n: Long): String = (UNITS[Lang.code] ?: EN).firstOrNull { n >= it.first }?.let { f(n / it.first) + it.second } ?: n.toString()
 

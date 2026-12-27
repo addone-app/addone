@@ -76,13 +76,15 @@ object Updates {
     private val url get() = if (BuildConfig.DEBUG) Graph.prefs.get("updUrl", BuildConfig.UPDATE_URL) else BuildConfig.UPDATE_URL
     private fun okUrl(u: String) = u.startsWith("https://") || BuildConfig.DEBUG
 
-    /** null — файл не про обновление или эта версия Android его не потянет */
-    fun parse(body: String, sdk: Int = Build.VERSION.SDK_INT): Release? {
+    /** null — файл не про обновление, эта версия Android его не потянет или для этого процессора сборки нет */
+    fun parse(body: String, sdk: Int = Build.VERSION.SDK_INT, only32: Boolean = Build.SUPPORTED_64_BIT_ABIS?.isEmpty() == true): Release? {
         val j = try { J.parseToJsonElement(body) } catch (_: Exception) { return null }
         fun num(k: String) = (j.at(k) as? JsonPrimitive)?.content?.toLongOrNull()
+        // 32-битному телевизору — свой файл: обычный на него не встанет
+        val f = if (only32) j.at("apk32") ?: return null else j
         val r = Release(
-            code = num("code")?.toInt() ?: return null, name = j.at("name").s ?: return null, url = j.at("url").s ?: return null,
-            sha256 = j.at("sha256").s?.lowercase()?.takeIf { SHA.matches(it) } ?: return null, size = num("size")?.takeIf { it in 1..MAX_APK } ?: return null, notes = j.at("notes").arr.mapNotNull { it.s }, notesEn = j.at("notesEn").arr.mapNotNull { it.s },
+            code = num("code")?.toInt() ?: return null, name = j.at("name").s ?: return null, url = f.at("url").s ?: return null,
+            sha256 = f.at("sha256").s?.lowercase()?.takeIf { SHA.matches(it) } ?: return null, size = (f.at("size") as? JsonPrimitive)?.content?.toLongOrNull()?.takeIf { it in 1..MAX_APK } ?: return null, notes = j.at("notes").arr.mapNotNull { it.s }, notesEn = j.at("notesEn").arr.mapNotNull { it.s },
         )
         return if ((num("minSdk") ?: 0) > sdk) null else r
     }
@@ -158,7 +160,7 @@ object Updates {
                 withContext(Dispatchers.IO) { commit(ctx, f) }
             } catch (e: CancellationException) { throw e }
             catch (e: Bad) { fail(r, e.message!!) }
-            catch (e: Exception) { Graph.engine.trace("обновление: ${e.javaClass.simpleName} ${e.message}"); fail(r, if (dir(ctx).usableSpace < r.size * 3) tr("Не хватает места в памяти телефона") else tr("Не загрузилось: проверьте связь")) }
+            catch (e: Exception) { Graph.engine.trace("обновление: ${e.javaClass.simpleName} ${e.message}"); fail(r, if (dir(ctx).usableSpace < r.size * 3) tr("Не хватает места в памяти") else tr("Не загрузилось: проверьте связь")) }
         }
     }
     private class Bad(m: String) : Exception(m)
@@ -247,7 +249,7 @@ object Updates {
             else -> {
                 Graph.engine.trace("обновление: установщик ответил $c ${i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
                 if (r != null) fail(r, when (c) {
-                    PackageInstaller.STATUS_FAILURE_STORAGE -> tr("Не хватает места в памяти телефона")
+                    PackageInstaller.STATUS_FAILURE_STORAGE -> tr("Не хватает места в памяти")
                     PackageInstaller.STATUS_FAILURE_BLOCKED -> tr("Установку запретил телефон: проверьте «Автоблокировку» в настройках безопасности")
                     else -> tr("Android не установил обновление")
                 })

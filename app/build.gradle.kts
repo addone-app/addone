@@ -16,7 +16,7 @@ val signing = Properties().apply {
 
 // Сборка — вне Documents: папка синхронизируется с iCloud, и он подкладывает в build копии «… 2.dex»
 // («Type … is defined multiple times»)
-if (signing.isNotEmpty()) layout.buildDirectory.set(File(System.getProperty("user.home"), "Library/Caches/HubmePlayerBuild/app"))
+if (signing.isNotEmpty()) layout.buildDirectory.set(File(System.getProperty("user.home"), "Library/Caches/${findProperty("outDir") ?: "HubmePlayerBuild"}/app"))
 
 android {
     namespace = "com.hubme.player"
@@ -27,13 +27,14 @@ android {
         minSdk = 26 // Android 8; ниже — нет каналов уведомлений и «картинки в картинке»
         targetSdk = 35
         // -PverCode=21 — собрать «следующую» версию, чтобы проверить обновление
-        versionCode = (findProperty("verCode") as String?)?.toInt() ?: 27
+        versionCode = (findProperty("verCode") as String?)?.toInt() ?: 28
         // где лежит update.json с последней версией (data/Updates.kt)
         buildConfigField("String", "UPDATE_URL", "\"https://github.com/addone-app/addone/releases/latest/download/update.json\"")
         buildConfigField("String", "HOME_URL", "\"https://github.com/addone-app/addone\"")
-        versionName = (findProperty("verName") as String?) ?: "1.26"
-        // Только arm64: Python для yt-dlp кладём только под него (APK вдвое меньше)
-        ndk { abiFilters += listOf("arm64-v8a") }
+        versionName = (findProperty("verName") as String?) ?: "1.27"
+        // Телефонам — только arm64: Python для yt-dlp под один процессор, APK вдвое меньше.
+        // -Pabi=arm64-v8a,armeabi-v7a — файл для телевизоров и приставок: Android TV часто 32-битный
+        ndk { abiFilters += ((findProperty("abi") as String?) ?: "arm64-v8a").split(",") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

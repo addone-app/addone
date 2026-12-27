@@ -92,6 +92,11 @@ import com.composables.icons.lucide.House
 import com.composables.icons.lucide.Library
 import com.composables.icons.lucide.ListPlus
 import com.composables.icons.lucide.ListVideo
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Settings
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Play
 import com.composables.icons.lucide.Rss
@@ -109,6 +114,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import com.hubme.player.Graph
+import kotlinx.coroutines.delay
 import com.hubme.player.data.FeedKey
 import com.hubme.player.data.Links
 import com.hubme.player.data.tr
@@ -128,7 +134,7 @@ fun AppRoot(onPip: () -> Unit) {
     CompositionLocalProvider(LocalP provides p, LocalPS provides ps) {
         // одно видео на весь экран: переезжает между видами (сложен, развёрнут, Flex, полный экран) без перезагрузки
         val player = remember { movableContentOf { m: Modifier, mode: PMode -> PlayerBox(m, mode, onCollapse = { Ui.collapseWatch() }, onPip = onPip) } }
-        BackHandler(enabled = Ui.menu != null || Ui.settings || Ui.fullscreen || Ui.watchOpen || Ui.stack.size > 1 || (Ui.topic != null && Ui.top == Screen.Home) || (Ui.subsCh != null && Ui.top == Screen.Subs)) { Ui.back() }
+        BackHandler(enabled = Ui.menu != null || Ui.settings || Ui.fullscreen || Ui.watchOpen || Ui.stack.size > 1 || (Ui.topic != null && Ui.top == Screen.Home) || (Ui.subsCh != null && Ui.top == Screen.Subs) || (Tv.on && Ui.top != Screen.Home)) { Ui.back() }
         Box(Modifier.fillMaxSize().background(if (Ui.pip || Ui.fullscreen) Color.Black else hx.page)) {
             when {
                 Ui.pip -> player(Modifier.fillMaxSize(), PMode.Bare)
@@ -153,7 +159,8 @@ object MiniGeom {
     /** полоса — по самой длинной надписи языка («Библиотека», «Subscriptions», «Suscripciones»), чтобы та не касалась краёв кнопки */
     val rail: androidx.compose.ui.unit.Dp get() = rails.getOrPut(com.hubme.player.data.Lang.code) {
         val p = android.graphics.Paint().apply { textSize = 110f; typeface = android.graphics.Typeface.DEFAULT_BOLD }
-        maxOf(84f, TABS.maxOf { p.measureText(it.second) } / 10f + 26f).dp
+        // телевизор: в меню ещё поиск и настройки, и запас от края — у части телевизоров он срезан
+        maxOf(84f, (if (Tv.on) TV_TABS else TABS).maxOf { p.measureText(it.second) } / 10f + 26f).dp + if (Tv.on) 14.dp else 0.dp
     }
     private val rails = HashMap<String, androidx.compose.ui.unit.Dp>()
     val rowH = 64.dp
@@ -199,10 +206,13 @@ private fun Main(player: PlayerSlot) {
             // меню на месте и под открытым роликом — когда ролик сворачивается, под ним уже готовый экран, ничего не прыгает
             Row(Modifier.fillMaxSize()) {
                 if (wide) NavRail()
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                Box(Modifier.weight(1f).fillMaxHeight().tvArea()) {
                     Box(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(1f)) { ScreenHost() }
+                            // пульт: открыли экран или закрыли ролик — выбор там, где был
+                            if (Tv.on) LaunchedEffect(Ui.top, Ui.watchOpen) { Tv.arrive() }
+                            // телевизор: список заканчивается над мини-плеером — выбранная карточка видна целиком
+                            Box(Modifier.weight(1f).then(if (Tv.on) Modifier.padding(bottom = if (hasTrack) 88.dp else 0.dp).focusRequester(Tv.area).focusGroup() else Modifier)) { ScreenHost() }
                             if (!wide) BottomNav()
                         }
                         val fresh = SystemClock.uptimeMillis() - Ui.collapsedAt < 700
@@ -308,6 +318,9 @@ private val TABS: List<Triple<Screen, String, ImageVector>> get() = listOf(
     Triple(Screen.Library, tr("Библиотека"), Lucide.Library),
 )
 
+/** на телевизоре до кнопок вверху справа пультом далеко — поиск и настройки в самом меню */
+private val TV_TABS: List<Triple<Screen, String, ImageVector>> get() = listOf(Triple(Screen.Search, tr("Поиск"), Lucide.Search)) + TABS + Triple(Screen.Settings, tr("Настройки"), Lucide.Settings)
+
 @Composable
 private fun BottomNav() {
     val h = hx
@@ -332,15 +345,22 @@ private fun BottomNav() {
 @Composable
 private fun NavRail() {
     val h = hx
-    val root = Ui.stack.first()
-    Column(Modifier.width(MiniGeom.rail).fillMaxHeight().background(h.surface2).statusBarsPadding().navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Mark(Modifier.padding(top = 18.dp, bottom = 22.dp).size(28.dp))
-        TABS.forEach { (s, label, icon) ->
+    val top = Ui.top
+    val root = if (Tv.on && (top == Screen.Search || top == Screen.Settings)) top else Ui.stack.first()
+    Column(Modifier.width(MiniGeom.rail).fillMaxHeight().background(h.surface2).statusBarsPadding().navigationBarsPadding().tvArea(Tv.rail).padding(start = if (Tv.on) 14.dp else 0.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Mark(Modifier.padding(top = 18.dp, bottom = if (Tv.on) 14.dp else 22.dp).size(28.dp))
+        (if (Tv.on) TV_TABS else TABS).forEach { (s, label, icon) ->
             val on = root == s
             val bg by animateColorAsState(if (on) h.accent.copy(alpha = .12f) else h.accent.copy(alpha = 0f), label = "rail")
             val tint by animateColorAsState(if (on) h.link else h.ink2, label = "railIcon")
             val ink by animateColorAsState(if (on) h.ink else h.faint, label = "railText")
-            Column(Modifier.padding(vertical = 4.dp).width(MiniGeom.rail - 12.dp).clip(RoundedCornerShape(14.dp)).background(bg).semantics { selected = on }.clickable(role = Role.Tab) { Ui.go(s) }.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.padding(vertical = if (Tv.on) 2.dp else 4.dp).width(MiniGeom.rail - if (Tv.on) 26.dp else 12.dp).then(if (Tv.on && on) Modifier.focusRequester(Tv.rail) else Modifier).clip(RoundedCornerShape(14.dp)).background(bg).semantics { selected = on }
+                .clickable(role = Role.Tab, interactionSource = null, indication = tvRing(14.dp)) {
+                    if (s == Screen.Search && Ui.top != s) Graph.repo.clearSearch()
+                    // пульту тянуть нечем: вкладка нажата ещё раз — лента обновляется
+                    if (Tv.on && Ui.top == s && !Ui.watchOpen) when (s) { Screen.Home -> Graph.repo.loadFeed(com.hubme.player.data.FeedKey.Rec, force = true); Screen.Subs -> Graph.repo.loadFeed(com.hubme.player.data.FeedKey.Subs, force = true); else -> {} }
+                    Ui.go(s)
+                }.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(icon, null, Modifier.size(22.dp), tint = tint)
                 // «Библиотека» в 72 dp: при крупном шрифте растёт не больше чем на 10 %, иначе обрезается. Через dp: sp на
                 // Android 14+ растут неравномерно, и деление на fontScale давало больше задуманного
@@ -502,9 +522,11 @@ private fun SaveSheet(t: com.hubme.player.data.Track) {
                 Icon(Lucide.Plus, null, Modifier.size(20.dp), tint = h.link)
                 Text(tr("Новый плейлист"), style = T.body.copy(fontSize = 15.sp), color = h.link, modifier = Modifier.padding(start = 16.dp))
             } else Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(h.field).padding(12.dp)) {
+                val tv = rememberTvField()
+                if (Tv.on) LaunchedEffect(Unit) { tv.open() }
+                Box(Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(h.field).then(tv.box()).padding(12.dp)) {
                     if (nn.isEmpty()) Text(tr("Название плейлиста"), style = T.body, color = h.placeholder)
-                    androidx.compose.foundation.text.BasicTextField(nn, { newName = it }, singleLine = true, textStyle = T.body.copy(color = h.ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(h.accent), modifier = Modifier.fillMaxWidth())
+                    androidx.compose.foundation.text.BasicTextField(nn, { newName = it }, singleLine = true, textStyle = T.body.copy(color = h.ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(h.accent), modifier = Modifier.fillMaxWidth().then(tv.text()))
                 }
                 Btn(tr("Создать"), { Graph.repo.createPlaylist(nn.trim(), t.id, privacy); Ui.saveFor = null }, Modifier.padding(start = 8.dp), kind = BtnKind.Primary, enabled = nn.isNotBlank(), small = true)
             }

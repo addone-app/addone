@@ -40,7 +40,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -233,7 +232,7 @@ fun MixFeed(m: Mix) {
     val hist by Graph.repo.histIds.collectAsState()
     val cur = sel { it.track?.id }
     val items = remember(f?.items, watched, hist, cur) { f?.items.orEmpty().filter { !Graph.repo.seen(it, watched, hist, cur) } }
-    PullToRefreshBox(isRefreshing = f?.loading == true && items.isNotEmpty(), onRefresh = { Graph.repo.loadMix(m.id, force = true) }, modifier = Modifier.fillMaxSize()) {
+    PullBox(isRefreshing = f?.loading == true && items.isNotEmpty(), onRefresh = { Graph.repo.loadMix(m.id, force = true) }, modifier = Modifier.fillMaxSize()) {
         when {
             f == null || (f.loading && items.isEmpty()) -> Column { MixAbout(m); Box(Modifier.padding(horizontal = 16.dp)) { CardSkeleton(3) } }
             f.err != null && items.isEmpty() -> Column { MixAbout(m); Empty(f.err, tr("Добавьте слова для поиска или каналы: ⋮ у ролика → «В подборку»."), tr("Настроить"), { Ui.editMix = m.id }) }
@@ -301,7 +300,7 @@ fun MixEditor(id: String) {
                     Text(tr("Предлагать в эти часы"), style = T.body, color = h.ink)
                     Text(tr("полкой над «Для вас» на «Главной»"), style = T.meta, color = h.faint)
                 }
-                Switch(checked = m.suggest, onCheckedChange = { repo.updateMix(m.copy(suggest = it), reload = false) }, colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
+                Switch(checked = m.suggest, onCheckedChange = if (Tv.on) null else ({ repo.updateMix(m.copy(suggest = it), reload = false) }), colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
             }
 
             Head(tr("Что искать — шоу, темы"))
@@ -334,7 +333,7 @@ fun MixEditor(id: String) {
                     Text(tr("Только свежее"), style = T.body, color = h.ink)
                     Text(tr("за сутки-двое — для новостей"), style = T.meta, color = h.faint)
                 }
-                Switch(checked = m.fresh, onCheckedChange = { repo.updateMix(m.copy(fresh = it)) }, colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
+                Switch(checked = m.fresh, onCheckedChange = if (Tv.on) null else ({ repo.updateMix(m.copy(fresh = it)) }), colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
             }
             Text(tr("Подборка учится сама: каналы, которые вы досматриваете в эти часы, попадают в неё без настройки."), style = T.meta, color = h.faint, modifier = Modifier.padding(top = 12.dp))
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -354,11 +353,12 @@ private fun Head(t: String) = Text(t, style = T.label, color = hx.ink2, modifier
 @Composable
 private fun Field(value: String, onChange: (String) -> Unit, hint: String, big: Boolean = false, onDone: (() -> Unit)? = null) {
     val h = hx
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(h.field).padding(horizontal = 12.dp, vertical = if (big) 12.dp else 10.dp)) {
+    val tv = rememberTvField()
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(h.field).then(tv.box()).padding(horizontal = 12.dp, vertical = if (big) 12.dp else 10.dp)) {
         val style = if (big) T.title.copy(fontSize = 17.sp) else T.body
         if (value.isEmpty()) Text(hint, style = style, color = h.placeholder)
         BasicTextField(
-            value, onChange, singleLine = true, textStyle = style.copy(color = h.ink), cursorBrush = SolidColor(h.accent), modifier = Modifier.fillMaxWidth(),
+            value, onChange, singleLine = true, textStyle = style.copy(color = h.ink), cursorBrush = SolidColor(h.accent), modifier = Modifier.fillMaxWidth().then(tv.text()),
             keyboardOptions = KeyboardOptions(imeAction = if (onDone != null) ImeAction.Done else ImeAction.Default),
             keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
         )

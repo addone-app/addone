@@ -16,6 +16,9 @@ jobs:
           set -euo pipefail
           V=$(jq -r .name update.json)
           echo "$(jq -r .sha256 update.json)  aDDone-$V.apk" | sha256sum -c
-          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)apksigner" verify --print-certs "aDDone-$V.apk" | grep -q "SHA-256 digest: b5e24ccabad75a237cac0fbfe44bdd84db315958ab31034c2f23c6d219321e09"
-          gh release create "v$V" "aDDone-$V.apk" update.json --target main --latest --title "aDDone $V" --notes-file notes.md
+          echo "$(jq -r .apk32.sha256 update.json)  aDDone-$V-tv.apk" | sha256sum -c
+          for F in "aDDone-$V.apk" "aDDone-$V-tv.apk"; do
+            "$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)apksigner" verify --print-certs "$F" | grep -q "SHA-256 digest: b5e24ccabad75a237cac0fbfe44bdd84db315958ab31034c2f23c6d219321e09"
+          done
+          gh release create "v$V" "aDDone-$V.apk" "aDDone-$V-tv.apk" update.json --target main --latest --title "aDDone $V" --notes-file notes.md
           git push origin --delete publish

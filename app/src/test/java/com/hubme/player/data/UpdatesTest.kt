@@ -23,6 +23,13 @@ class UpdatesTest {
         assertTrue(Updates.newer(r, 20)); assertFalse(Updates.newer(r, 21)); assertFalse(Updates.newer(r, 22)); assertFalse(Updates.newer(null, 1))
     }
     @Test fun `не для этого Android`() { assertNull(Updates.parse(body(""","minSdk":36"""), 35)); assertEquals(21, Updates.parse(body(""","minSdk":31"""), 35)?.code) }
+    @Test fun `32-битному телевизору — его файл`() {
+        val tv = body(""","apk32":{"url":"https://x/tv.apk","sha256":"${"B".repeat(64)}","size":200}""")
+        val r = Updates.parse(tv, 35, only32 = true)!!
+        assertEquals("https://x/tv.apk", r.url); assertEquals("b".repeat(64), r.sha256); assertEquals(200L, r.size); assertEquals(21, r.code)
+        assertEquals("https://x/a.apk", Updates.parse(tv, 35, only32 = false)?.url)
+        assertNull("для него сборки нет", Updates.parse(body(), 35, only32 = true))
+    }
     @Test fun `мусор и неполный файл`() {
         assertNull(Updates.parse("")); assertNull(Updates.parse("<html>404</html>")); assertNull(Updates.parse("[]")); assertNull(Updates.parse("""{"code":21,"name":"1.20","url":"https://x"}"""))
         assertNull(Updates.parse(body().replace(sha, "abc")))

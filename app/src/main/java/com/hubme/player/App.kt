@@ -65,7 +65,7 @@ object Graph {
     fun wake() {
         if (awake) return
         awake = true
-        com.hubme.player.player.Cast.init(app); engine.watchCast()
+        if (!com.hubme.player.ui.Tv.on) { com.hubme.player.player.Cast.init(app); engine.watchCast() } // телевизору показывать на телевизоре незачем
         ytdlp.start()
         engine.prepareUpnext()
         com.hubme.player.player.Downloads.resume(app)

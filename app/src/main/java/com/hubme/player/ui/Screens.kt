@@ -44,7 +44,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -102,22 +101,22 @@ fun TopBar(title: String? = null, back: Boolean = false, plain: Boolean = false,
     val h = hx
     val ctx = LocalContext.current
     val acct by Graph.account.state.collectAsState()
-    Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(start = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().tvTop().statusBarsPadding().height(if (Tv.on) 64.dp else 56.dp).padding(start = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         // знак — один на экране: на широком он уже в боковом меню, на узком — только на главной
         val wide = LocalWide.current
-        if (back) IconBtn(Lucide.ArrowLeft, tr("Назад"), { Ui.back() })
+        if (back && !Tv.on) IconBtn(Lucide.ArrowLeft, tr("Назад"), { Ui.back() }) // на пульте «Назад» своя
         else if (title == null && !wide) Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Mark(Modifier.size(24.dp))
             Spacer(Modifier.width(8.dp))
             Text("aDDone", style = T.title.copy(fontSize = 18.sp), color = h.ink)
         }
         val t = title ?: if (wide) tr("Главная") else null
-        if (t != null) Text(t, style = T.title.copy(fontSize = 18.sp), color = h.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (back) 4.dp else 10.dp))
+        if (t != null) Text(t, style = T.title.copy(fontSize = 18.sp), color = h.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (back && !Tv.on) 4.dp else 10.dp))
         else Spacer(Modifier.weight(1f))
         // свои кнопки экрана вместо общих (колокольчик внутри колокольчика не нужен)
-        if (plain) { extra?.invoke(); return@Row }
+        if (plain || Tv.on && back) { extra?.invoke(); return@Row }
         if (acct.loggedIn) BellButton()
-        IconBtn(Lucide.Search, tr("Поиск"), { Graph.repo.clearSearch(); Ui.go(Screen.Search) }) // чистое поле, а не прошлый запрос
+        if (!Tv.on) IconBtn(Lucide.Search, tr("Поиск"), { Graph.repo.clearSearch(); Ui.go(Screen.Search) }) // чистое поле, а не прошлый запрос
         extra?.invoke()
         when {
             acct.incognito -> IconBtn(Lucide.VenetianMask, tr("Инкогнито"), { Ui.go(Screen.Library) }, active = true)
@@ -194,13 +193,13 @@ fun FeedScreen(key: FeedKey) {
         if (subsCh != null) { Box(Modifier.weight(1f)) { SubsChannelFeed(subsCh, channels.items) }; return@Column }
         // подборка, чьё время сейчас, — полкой над «Для вас»
         val nowMix = if (key == FeedKey.Rec) com.hubme.player.data.Taste.current(mixes, hour) else null
-        PullToRefreshBox(isRefreshing = f?.loading == true && items.isNotEmpty(), onRefresh = { Graph.repo.loadFeed(key, force = true); nowMix?.let { Graph.repo.loadMix(it.id, force = true) } }, modifier = Modifier.weight(1f)) {
+        PullBox(isRefreshing = f?.loading == true && items.isNotEmpty(), onRefresh = { Graph.repo.loadFeed(key, force = true); nowMix?.let { Graph.repo.loadMix(it.id, force = true) } }, modifier = Modifier.weight(1f)) {
             when {
                 key != FeedKey.Rec && !acct.loggedIn -> LazyColumn { item { AccountCard(tr("Войдите, чтобы видеть свои подписки")) } }
                 f == null || (f.loading && items.isEmpty()) -> Box(Modifier.padding(horizontal = 16.dp)) { CardSkeleton(3) }
                 f.err != null && items.isEmpty() -> Empty(f.err, null, tr("Повторить"), { Graph.repo.loadFeed(key, force = true) })
                 items.isEmpty() && key == FeedKey.Rec && !acct.loggedIn -> LazyColumn {
-                    item { Empty(tr("YouTube без рекламы"), tr("Найдите ролик или пришлите сюда ссылку через «Поделиться» — дальше лента соберётся сама из похожего."), tr("Найти ролик"), { Ui.go(Screen.Search) }) }
+                    item { Empty(tr("YouTube без рекламы"), if (Tv.on) tr("Найдите ролик — дальше лента соберётся сама, из похожего.") else tr("Найдите ролик или пришлите сюда ссылку через «Поделиться» — дальше лента соберётся сама из похожего."), tr("Найти ролик"), { Ui.go(Screen.Search) }) }
                     item { AccountCard(tr("Войдите, чтобы видеть свои подписки")) }
                 }
                 items.isEmpty() -> Empty(tr("{0}: пока пусто", key.label))
@@ -324,7 +323,7 @@ fun LibraryScreen() {
     val moreKey = when (tab) { 0 -> FeedKey.History.takeIf { acct.loggedIn && hs == null }; 2 -> FeedKey.Later; 3 -> FeedKey.Liked; else -> null }
     LaunchedEffect(atEnd, moreKey, moreKey?.let { feeds[it]?.items?.size }) { if (atEnd && moreKey != null && feeds[moreKey]?.next != null) Graph.repo.moreFeed(moreKey) }
     Column(Modifier.fillMaxSize()) {
-        TopBar(tr("Библиотека"), extra = { IconBtn(Lucide.Settings, tr("Настройки"), { Ui.go(Screen.Settings) }) })
+        TopBar(tr("Библиотека"), extra = if (Tv.on) null else ({ IconBtn(Lucide.Settings, tr("Настройки"), { Ui.go(Screen.Settings) }) }))
         Box(Modifier.weight(1f)) {
         LazyColumn(Modifier.fillMaxSize(), state = ll, contentPadding = PaddingValues(bottom = 96.dp)) {
             item { AccountCard(null) }
@@ -390,7 +389,7 @@ private fun SmartCard(used: Long) {
                 Text(tr("Умные загрузки"), style = T.body, color = h.ink)
                 Text(tr("по Wi-Fi и на зарядке — свежее из подписок и рекомендации; посмотренное удаляется"), style = T.meta, color = h.faint)
             }
-            androidx.compose.material3.Switch(checked = on, onCheckedChange = { on = it; D.setSmart(ctx, it) },
+            androidx.compose.material3.Switch(checked = on, onCheckedChange = if (Tv.on) null else ({ on = it; D.setSmart(ctx, it) }),
                 colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
         }
         Text(tr("Занято {0} ГБ", "%.1f".format(used / 1e9)) + if (on) tr(" из {0} ГБ", quota) else "", style = T.meta, color = h.ink2, modifier = Modifier.padding(top = 8.dp))
@@ -436,6 +435,7 @@ private fun DlRow(d: com.hubme.player.player.DlInfo) {
 private fun HistoryTools(account: Boolean) {
     val h = hx
     var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    val tv = rememberTvField()
     val paused by Graph.repo.histPaused.collectAsState()
     var menu by remember { mutableStateOf(false) }
     var sure by remember { mutableStateOf(false) }
@@ -443,24 +443,24 @@ private fun HistoryTools(account: Boolean) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(12.dp)).background(h.field).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Lucide.Search, null, Modifier.size(16.dp), tint = h.faint)
-            Box(Modifier.weight(1f).padding(start = 8.dp)) {
+            Box(Modifier.weight(1f).fillMaxHeight().then(tv.box()).padding(start = 8.dp), contentAlignment = Alignment.CenterStart) {
                 if (q.isEmpty()) Text(tr("Поиск по истории"), style = T.body, color = h.placeholder)
                 BasicTextField(
                     q, { q = it; if (it.isEmpty()) Graph.repo.searchHistory("") }, singleLine = true, textStyle = T.body.copy(color = h.ink), cursorBrush = SolidColor(h.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { Graph.repo.searchHistory(q); keyboard?.hide() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().then(tv.text()),
                 )
             }
             if (q.isNotEmpty()) IconBtn(Lucide.X, tr("Очистить поиск"), { q = ""; Graph.repo.searchHistory("") }, size = 32.dp, iconSize = 15.dp)
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (paused) tr("Просмотры сейчас не записываются") else if (account) tr("История аккаунта YouTube — со всех устройств") else tr("История на этом телефоне"), style = T.meta, color = if (paused) h.link else h.faint, modifier = Modifier.weight(1f), maxLines = 2)
+            Text(if (paused) tr("Просмотры сейчас не записываются") else if (account) tr("История аккаунта YouTube — со всех устройств") else tr("История на этом устройстве"), style = T.meta, color = if (paused) h.link else h.faint, modifier = Modifier.weight(1f), maxLines = 2)
             Text(if (paused) tr("Записывать") else tr("Не записывать"), style = T.label, color = h.link, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { Graph.repo.setHistPaused(!paused) }.padding(8.dp))
             Text(tr("Очистить"), style = T.label, color = h.link, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { sure = false; menu = true }.padding(8.dp))
         }
     }
     if (menu) SheetMenu(tr("Очистить историю"), buildList {
-        add(MenuItem(tr("На этом телефоне"), Lucide.Trash2) { Graph.repo.clearHistory(); Graph.engine.flash(tr("История на телефоне очищена")) })
+        add(MenuItem(tr("На этом устройстве"), Lucide.Trash2) { Graph.repo.clearHistory(); Graph.engine.flash(tr("История на устройстве очищена")) })
         if (account && Graph.repo.canClearAccountHistory) add(MenuItem(tr("Всю историю аккаунта YouTube — на всех устройствах"), Lucide.Trash2, danger = true) { Graph.repo.clearAccountHistory() })
     }, { menu = false })
 }
@@ -602,13 +602,13 @@ fun AccountCard(what: String?) {
         } else {
             Text(what ?: tr("Войдите в YouTube"), style = T.h2, color = h.ink)
             Text(
-                tr("Смотреть можно и без входа. Со входом — подписки, ваши рекомендации, «Нравится», «Смотреть позже» и комментарии. Вход хранится зашифрованным только на этом телефоне. YouTube не одобряет сторонние плееры — спокойнее входить запасным аккаунтом."),
+                tr("Смотреть можно и без входа. Со входом — подписки, ваши рекомендации, «Нравится», «Смотреть позже» и комментарии. Вход хранится зашифрованным только на этом устройстве. YouTube не одобряет сторонние плееры — спокойнее входить запасным аккаунтом."),
                 style = T.meta.copy(fontSize = 13.sp, lineHeight = 19.sp), color = h.ink2, modifier = Modifier.padding(top = 6.dp),
             )
             Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Btn(tr("Войти в YouTube"), { ctx.startActivity(Intent(ctx, LoginActivity::class.java)) }, kind = BtnKind.Primary, icon = Lucide.LogIn)
                 // для знающих — только в «Библиотеке»: слово непонятное, а сам файл — ключ к аккаунту
-                if (what == null) Btn(tr("Файл cookies.txt"), { pickFile.launch(arrayOf("text/*", "application/octet-stream")) }, kind = BtnKind.Ghost, icon = Lucide.FileText)
+                if (what == null && !Tv.on) Btn(tr("Файл cookies.txt"), { pickFile.launch(arrayOf("text/*", "application/octet-stream")) }, kind = BtnKind.Ghost, icon = Lucide.FileText)
             }
             if (what == null) Btn(tr("Инкогнито"), { Graph.repo.setIncognito(true) }, Modifier.padding(top = 8.dp), kind = BtnKind.Secondary, icon = Lucide.VenetianMask, small = true)
         }
@@ -619,8 +619,8 @@ fun AccountCard(what: String?) {
 @Composable
 fun SettingsScreen() {
     Column(Modifier.fillMaxSize()) {
-        TopBar(tr("Настройки"), back = true)
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) { item { SettingsBlock() } }
+        TopBar(tr("Настройки"), back = true, plain = Tv.on)
+        LazyColumn(Modifier.weight(1f).tvInside(Unit), contentPadding = PaddingValues(bottom = 96.dp)) { item { SettingsBlock() } }
     }
 }
 
@@ -642,7 +642,7 @@ private fun SettingsBlock() {
                 Text(tr("Пропускать рекламу внутри роликов"), style = T.body, color = h.ink)
                 Text(tr("вставки авторов, по отметкам зрителей SponsorBlock. Сервис видит ваш IP-адрес, но не то, какой это ролик"), style = T.meta, color = h.faint)
             }
-            androidx.compose.material3.Switch(checked = skipAds, onCheckedChange = { Graph.engine.setSkipAds(it) },
+            androidx.compose.material3.Switch(checked = skipAds, onCheckedChange = if (Tv.on) null else ({ Graph.engine.setSkipAds(it) }),
                 colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
         }
         var ytHist by remember { mutableStateOf(Graph.prefs.get("ytHistory", true)) }
@@ -651,16 +651,16 @@ private fun SettingsBlock() {
                 Text(tr("Записывать просмотры в историю YouTube"), style = T.body, color = h.ink)
                 Text(tr("досмотренное видно на всех устройствах и уходит из рекомендаций"), style = T.meta, color = h.faint)
             }
-            androidx.compose.material3.Switch(checked = ytHist, onCheckedChange = { ytHist = it; Graph.prefs.put("ytHistory", it) },
+            androidx.compose.material3.Switch(checked = ytHist, onCheckedChange = if (Tv.on) null else ({ ytHist = it; Graph.prefs.put("ytHistory", it) }),
                 colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
         }
         val act = androidx.activity.compose.LocalActivity.current
-        Row(Modifier.fillMaxWidth().clickable { act?.let(Light::toggle) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!Tv.on) Row(Modifier.fillMaxWidth().clickable { act?.let(Light::toggle) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(tr("Яркость свайпом — у всего телефона"), style = T.body, color = h.ink)
                 Text(tr("остаётся и после выхода из плеера"), style = T.meta, color = h.faint)
             }
-            androidx.compose.material3.Switch(checked = Light.common, onCheckedChange = { act?.let(Light::toggle) },
+            androidx.compose.material3.Switch(checked = Light.common, onCheckedChange = if (Tv.on) null else ({ act?.let(Light::toggle) }),
                 colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
         }
         var hidden by remember { mutableStateOf(Graph.repo.taste.blockedChannels) }
@@ -698,7 +698,7 @@ private fun SettingsBlock() {
             Btn(tr("Показать"), { Ui.showWelcome() }, kind = BtnKind.Secondary, small = true)
         }
         val links = androidx.compose.ui.platform.LocalUriHandler.current
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!Tv.on) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(tr("Исходный код"), style = T.body, color = h.ink)
                 Text(tr("открыт на GitHub, лицензия GPL-3.0"), style = T.meta, color = h.faint)
@@ -727,13 +727,14 @@ fun SearchScreen() {
     var q by remember { mutableStateOf(st?.q ?: "") }
     var typing by remember { mutableStateOf(st == null) }
     var sugg by remember { mutableStateOf<List<String>>(emptyList()) }
-    val focus = remember { FocusRequester() }
+    val field = rememberTvField()
     val ctx = LocalContext.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    LaunchedEffect(Unit) { if (st == null) { delay(80); focus.requestFocus() } }
+    LaunchedEffect(Unit) { if (st == null) { delay(80); field.open() } }
     LaunchedEffect(q, typing) { if (typing && q.isNotBlank()) { delay(160); sugg = Graph.repo.suggest(q) } else sugg = emptyList() }
-    fun go(s: String) { q = s; typing = false; keyboard?.hide(); focusManager.clearFocus(); Graph.repo.search(s) }
+    var picked by remember { mutableStateOf(st != null) }
+    fun go(s: String) { q = s; typing = false; picked = false; keyboard?.hide(); focusManager.clearFocus(); Graph.repo.search(s) }
     // голосовой поиск — распознавание речи Android; сказанное сразу ищется
     val voice = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
         val said = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
@@ -743,31 +744,34 @@ fun SearchScreen() {
         val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, tr("Скажите, что найти"))
-        try { voice.launch(i) } catch (_: android.content.ActivityNotFoundException) { Graph.engine.flash(tr("На телефоне нет распознавания речи")) }
+        try { voice.launch(i) } catch (_: android.content.ActivityNotFoundException) { Graph.engine.flash(tr("На устройстве нет распознавания речи")) }
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Lucide.ArrowLeft, tr("Назад"), { Graph.repo.clearSearch(); Ui.back() })
+            if (Tv.on) Spacer(Modifier.width(10.dp)) else IconBtn(Lucide.ArrowLeft, tr("Назад"), { Graph.repo.clearSearch(); Ui.back() })
             Row(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(12.dp)).background(h.field).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Lucide.Search, null, Modifier.size(16.dp), tint = h.faint)
-                Box(Modifier.weight(1f).padding(start = 8.dp)) {
+                Box(Modifier.weight(1f).fillMaxHeight().then(field.box()).padding(start = 8.dp), contentAlignment = Alignment.CenterStart) {
                     if (q.isEmpty()) Text(tr("Поиск на YouTube"), style = T.body, color = h.placeholder)
                     BasicTextField(
                         q, { q = it; typing = true }, singleLine = true, textStyle = T.body.copy(color = h.ink), cursorBrush = SolidColor(h.accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { go(q) }),
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                        modifier = Modifier.fillMaxWidth().then(field.text()),
                     )
                 }
-                if (q.isNotEmpty()) IconBtn(Lucide.X, tr("Очистить"), { q = ""; typing = true; focus.requestFocus() }, size = 34.dp, iconSize = 16.dp)
+                if (q.isNotEmpty()) IconBtn(Lucide.X, tr("Очистить"), { q = ""; typing = true; field.open() }, size = 34.dp, iconSize = 16.dp)
                 else IconBtn(com.composables.icons.lucide.Lucide.Mic, tr("Голосовой поиск"), { listen() }, size = 34.dp, iconSize = 17.dp)
             }
-            IconBtn(Lucide.ClipboardPaste, tr("Вставить ссылку"), {
+            if (Tv.on) Spacer(Modifier.width(10.dp)) else IconBtn(Lucide.ClipboardPaste, tr("Вставить ссылку"), {
                 val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
                 val text = cm?.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
                 if (!Ui.openLink(text)) Graph.engine.flash(tr("В буфере нет ссылки на YouTube"))
             })
         }
         val s = st
+        // нашлось — пульт сразу на первом ролике
+        val first = s?.items?.firstOrNull()?.id
+        if (Tv.on) LaunchedEffect(first, s?.filter, s?.loading) { if (first != null && s?.loading != true && !typing && !picked) { picked = true; Tv.choose(first) } }
         when {
             typing || s == null -> LazyColumn(Modifier.weight(1f)) {
                 val list = if (q.isBlank()) recent.map { it to true } else sugg.map { it to false }
@@ -782,7 +786,7 @@ fun SearchScreen() {
             }
             else -> Column(Modifier.weight(1f)) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.hubme.player.data.SearchFilter.entries.forEach { f -> Chip(f.label, s.filter == f) { if (s.filter != f) Graph.repo.search(s.q, f) } }
+                    com.hubme.player.data.SearchFilter.entries.forEach { f -> Chip(f.label, s.filter == f) { if (s.filter != f) { picked = false; Graph.repo.search(s.q, f) } } }
                 }
                 when {
                     s.loading && s.items.isEmpty() -> Box(Modifier.padding(horizontal = 16.dp)) { CardSkeleton(3) }
@@ -816,7 +820,7 @@ fun ChannelScreen(id: String) {
     // «Видео» | «Записи» (бывшее «Сообщество»)
     var tab by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(0) }
     Column(Modifier.fillMaxSize()) {
-        TopBar(c?.page?.title, back = true)
+        TopBar(c?.page?.title.orEmpty(), back = true) // пока грузится — пусто, а не «Главная»
         val pg = c?.page
         when {
             c == null || (c.loading && pg == null) -> Box(Modifier.padding(16.dp)) { CardSkeleton(2) }

@@ -126,7 +126,7 @@ fun WatchScreen(player: PlayerSlot) {
     // размеры окна, а не BoxWithConstraints: видео переезжает сюда из мини-плеера, и переезд в новую «подкомпозицию»
     // роняет Compose 1.9 (см. Main)
     val win = LocalWindowInfo.current.containerSize
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().tvCover()) {
         val w = win.width.toFloat()
         val hh = win.height.toFloat()
         val maxWidth = with(d) { win.width.toDp() }
@@ -358,7 +358,7 @@ fun VideoInfo() {
     val title = pg?.title?.ifBlank { null } ?: p.stream?.title ?: t.title
     Column(Modifier.fillMaxWidth().animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 6.dp)) {
         // название сразу под видео; под название и просмотры всегда место на две строки + строку — ряд ниже не прыгает
-        Column(Modifier.fillMaxWidth().heightIn(min = if (LocalWide.current) 0.dp else 68.dp).clickable { open = !open }) {
+        Column(Modifier.fillMaxWidth().heightIn(min = if (LocalWide.current) 0.dp else 68.dp).clickable { open = !open }.then(if (Tv.on) Modifier.padding(horizontal = 8.dp, vertical = 6.dp) else Modifier)) {
             Text(title.ifBlank { if (p.err != null && !p.busy) tr("Ролик не открылся") else tr("Загружаю…") }, style = T.title, color = h.ink, maxLines = if (open) 8 else 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(pg?.views ?: t.views, pg?.date ?: t.published).joinToString(" · ")
             Row(Modifier.padding(top = 4.dp)) {
@@ -369,7 +369,7 @@ fun VideoInfo() {
         // канал: аватар, название и подписчики слева; «Подписаться» справа, ширина постоянная
         Row(Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             val chId = pg?.channelId ?: p.stream?.channelId ?: t.channelId
-            Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(enabled = chId != null) { Ui.channel(chId) }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(enabled = chId != null) { Ui.channel(chId) }.then(if (Tv.on) Modifier.padding(horizontal = 8.dp, vertical = 4.dp) else Modifier), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(pg?.channelAvatar ?: t.avatar, pg?.channel ?: t.channel, 38.dp)
                 Column(Modifier.padding(start = 10.dp)) {
                     Text(pg?.channel ?: p.stream?.channel ?: t.channel ?: "", style = T.row, color = h.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

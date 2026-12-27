@@ -132,6 +132,8 @@ class MainActivity : ComponentActivity() {
         // не видно — и окошка тоже (экран погас, окошко убрали): через 30 с только звук. Раньше окошко исключалось,
         // и при погасшем экране видео до 4K качалось и декодировалось часами (2026-12-11, батарея в фоне)
         if (!isChangingConfigurations) Graph.engine.background(true)
+        // телевизор: вышли — ролик на паузе (или телевизор выключили); «только звук» играет дальше
+        if (Tv.on && !isChangingConfigurations && Graph.engine.state.value.let { it.playing && !it.audioOnly }) Graph.engine.pause()
         com.hubme.player.player.Cast.foreground(false)
     }
 
@@ -221,7 +223,7 @@ class MainActivity : ComponentActivity() {
         Ui.videoRect?.let { b.setSourceRectHint(it) }
         return b.build()
     }
-    private fun pipReady() = Graph.engine.state.value.let { s -> s.playing && s.castTo == null && !s.audioOnly && s.track != null && (Ui.watchOpen || Ui.fullscreen) }
+    private fun pipReady() = Graph.engine.state.value.let { s -> !Tv.on && s.playing && s.castTo == null && !s.audioOnly && s.track != null && (Ui.watchOpen || Ui.fullscreen) }
     /** Android 8–11 сам в «картинку в картинке» не уходит — помогаем, когда нажали «Домой» */
     override fun onUserLeaveHint() { super.onUserLeaveHint(); if (android.os.Build.VERSION.SDK_INT < 31 && pipReady()) enterPip() }
     private fun action(a: String, icon: Int, title: String, code: Int): RemoteAction {

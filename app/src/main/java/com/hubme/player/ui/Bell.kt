@@ -34,7 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -173,7 +172,7 @@ fun NotificationsScreen() {
         val st = rememberLazyListState()
         val atEnd by remember { derivedStateOf { st.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= st.layoutInfo.totalItemsCount - 4 } == true } }
         LaunchedEffect(atEnd, bell.next, list.size) { if (atEnd && bell.next != null) Graph.repo.moreNotifs() }
-        PullToRefreshBox(isRefreshing = bell.loading && list.isNotEmpty(), onRefresh = { Graph.repo.loadNotifs() }, modifier = Modifier.weight(1f)) {
+        PullBox(isRefreshing = bell.loading && list.isNotEmpty(), onRefresh = { Graph.repo.loadNotifs() }, modifier = Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(), state = st, contentPadding = PaddingValues(bottom = 96.dp)) {
                 // одним блоком: список держится за первую видимую строку, и всё, что появилось бы над ней отдельно, ушло бы за край
                 item(key = "top") {

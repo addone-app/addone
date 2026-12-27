@@ -82,6 +82,13 @@ fun HubmeTheme(dark: Boolean, content: @Composable () -> Unit) {
     val h = if (dark) HxDark else HxLight
     // волна нажатия берёт LocalContentColor, по умолчанию он чёрный — на тёмном фоне нажатие было не видно (1.18)
     CompositionLocalProvider(LocalHx provides h, androidx.compose.material3.LocalContentColor provides h.ink) {
-        MaterialTheme(colorScheme = scheme(h), typography = MaterialTheme.typography.copy(bodyLarge = T.body, bodyMedium = T.body, labelLarge = T.label), content = content)
+        MaterialTheme(colorScheme = scheme(h), typography = MaterialTheme.typography.copy(bodyLarge = T.body, bodyMedium = T.body, labelLarge = T.label)) {
+            // пульт: выбранное — в рамке (внутри MaterialTheme: он ставит свою волну)
+            if (Tv.on) {
+                val d = androidx.compose.ui.platform.LocalDensity.current
+                CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides FocusRing(Color.White.takeIf { h.dark } ?: h.accent),
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density * Tv.ZOOM, d.fontScale), content = content)
+            } else content()
+        }
     }
 }

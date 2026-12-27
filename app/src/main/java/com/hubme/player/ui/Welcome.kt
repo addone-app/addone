@@ -73,6 +73,18 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Cast
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.LogIn
+import com.composables.icons.lucide.Captions
+import com.composables.icons.lucide.Gauge
+import com.composables.icons.lucide.Settings2
+import com.composables.icons.lucide.ChevronUp
+import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.ChevronLeft
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.ArrowLeft
+import androidx.compose.foundation.layout.Spacer
+import com.composables.icons.lucide.ListPlus
+import com.composables.icons.lucide.Clock
+import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Pause
 import com.composables.icons.lucide.Plane
@@ -107,7 +119,8 @@ private fun WelcomePages() {
     val h = hx
     val ctx = LocalContext.current
     val acct by Graph.account.state.collectAsState()
-    val pages = Page.entries
+    // на телевизоре — без «в кармане» и трансляции, вместо жестов — кнопки пульта
+    val pages = if (Tv.on) listOf(Page.Ads, Page.Touch, Page.Feed, Page.Account) else Page.entries
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
     val was = remember { acct.loggedIn }
@@ -178,14 +191,14 @@ private fun WelcomePages() {
                             Box(Modifier.padding(horizontal = 3.dp).size(w, 6.dp).clip(CircleShape).background(c))
                         }
                     }
-                    Btn(tr("Далее"), { go(pager.currentPage + 1) }, Modifier.heightIn(min = 48.dp), kind = BtnKind.Primary)
+                    Btn(tr("Далее"), { go(pager.currentPage + 1) }, Modifier.tvFirst(Unit).heightIn(min = 48.dp), kind = BtnKind.Primary)
                 } else {
                     val signIn = { ctx.startActivity(Intent(ctx, LoginActivity::class.java)) }
                     val out = if (wide) tr("Продолжить без аккаунта") else tr("Без аккаунта")
                     when {
-                        acct.loggedIn -> Btn(tr("Готово"), { Ui.endWelcome() }, Modifier.fillMaxWidth().heightIn(min = 48.dp), kind = BtnKind.Primary)
+                        acct.loggedIn -> Btn(tr("Готово"), { Ui.endWelcome() }, Modifier.tvFirst(Unit).fillMaxWidth().heightIn(min = 48.dp), kind = BtnKind.Primary)
                         else -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Btn(out, { Ui.endWelcome() }, Modifier.weight(1f).heightIn(min = 48.dp))
+                            Btn(out, { Ui.endWelcome() }, Modifier.tvFirst(Unit).weight(1f).heightIn(min = 48.dp))
                             Btn(if (wide) tr("Войти в YouTube") else tr("Войти"), signIn, Modifier.weight(1f).heightIn(min = 48.dp), kind = BtnKind.Primary, icon = Lucide.LogIn)
                         }
                     }
@@ -216,7 +229,7 @@ private fun About(pg: Page, phase: Float, logged: Boolean, name: String?) {
                     Text(tr("Пропускать рекламу авторов"), style = T.row, color = h.ink)
                     Text(tr("по отметкам зрителей SponsorBlock: сервис видит IP-адрес, но не ролик"), style = T.meta, color = h.faint)
                 }
-                Switch(checked = on, onCheckedChange = { Graph.engine.setSkipAds(it) },
+                Switch(checked = on, onCheckedChange = if (Tv.on) null else ({ Graph.engine.setSkipAds(it) }),
                     colors = SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
             }
         }
@@ -230,12 +243,13 @@ private fun About(pg: Page, phase: Float, logged: Boolean, name: String?) {
         }
         Page.Feed -> {
             Title(tr("Лента под ваш вкус"))
-            Body(tr("Рекомендации складываются прямо на телефоне из того, что вы смотрите. Аккаунт для этого не нужен, а Shorts в ленте нет."))
+            Body(tr("Рекомендации складываются прямо на устройстве из того, что вы смотрите. Аккаунт для этого не нужен, а Shorts в ленте нет."))
         }
         Page.Touch -> {
-            Title(tr("Всё под пальцем"))
+            Title(if (Tv.on) tr("Управление с пульта") else tr("Всё под пальцем"))
             val now = phase.toInt()
-            listOf(tr("Два касания у края — перемотка на 10 секунд"), tr("Держите палец — скорость\u00A02×"), tr("Во весь экран ведите вверх-вниз: слева яркость, справа громкость"), tr("Потяните вниз — ролик свернётся, и можно искать дальше")).forEachIndexed { i, t ->
+            (if (Tv.on) listOf(tr("ОК — пауза и продолжение"), tr("Влево и вправо — перемотка на 10 секунд"), tr("Вверх и вниз — качество, скорость, субтитры"), tr("Назад — описание и следующие ролики"), tr("Держите ОК на ролике — меню"))
+            else listOf(tr("Два касания у края — перемотка на 10 секунд"), tr("Держите палец — скорость\u00A02×"), tr("Во весь экран ведите вверх-вниз: слева яркость, справа громкость"), tr("Потяните вниз — ролик свернётся, и можно искать дальше"))).forEachIndexed { i, t ->
                 val c by animateColorAsState(if (now == i) h.ink else h.faint, label = "line")
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(if (now == i) h.accent else h.line))
@@ -245,7 +259,7 @@ private fun About(pg: Page, phase: Float, logged: Boolean, name: String?) {
         }
         Page.Account -> {
             Title(if (logged) tr("Вы вошли{0}", name?.let { tr(" как {0}", it) } ?: "") else tr("Можно и без аккаунта"))
-            Body(if (logged) tr("Всё готово — подписки и рекомендации уже ваши.") else tr("Войти можно и позже, в «Библиотеке». Вход хранится только на этом телефоне. YouTube не одобряет сторонние плееры — лучше входить запасным аккаунтом."))
+            Body(if (logged) tr("Всё готово — подписки и рекомендации уже ваши.") else tr("Войти можно и позже, в «Библиотеке». Вход хранится только на этом устройстве. YouTube не одобряет сторонние плееры — лучше входить запасным аккаунтом."))
         }
     }
 }
@@ -257,7 +271,7 @@ private fun Scene(pg: Page, phase: Float) = when (pg) {
     Page.Away -> LockScene()
     Page.Tv -> TvScene()
     Page.Feed -> FeedScene()
-    Page.Touch -> TouchScene(phase)
+    Page.Touch -> if (Tv.on) RemoteScene(phase) else TouchScene(phase)
     Page.Account -> AccountScene()
 }
 
@@ -363,7 +377,7 @@ private fun Buttons(tint: Color, play: Dp, modifier: Modifier = Modifier.fillMax
 
 /** четыре жеста по очереди: целая часть — какой, дробная — насколько прошёл */
 @Composable
-private fun touchPhase(): Float = loop(11_200, 3.999f)
+private fun touchPhase(): Float = if (Tv.on) loop(14_000, 4.999f) else loop(11_200, 3.999f)
 
 @Composable
 private fun TouchScene(phase: Float) {
@@ -498,6 +512,53 @@ private fun FeedScene() {
         // края ленты уходят в тень
         Box(Modifier.fillMaxWidth().height(36.dp).background(Brush.verticalGradient(listOf(h.surface2, h.surface2.copy(alpha = 0f)))))
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp).background(Brush.verticalGradient(listOf(h.surface2.copy(alpha = 0f), h.surface2))))
+    }
+}
+
+/** телевизор: ролик и пульт, нажатая кнопка светится, на ролике видно, что она делает */
+@Composable
+private fun RemoteScene(phase: Float) {
+    val h = hx
+    val k = phase.toInt(); val t = phase - k
+    val on = ramp(t, .12f, .2f) * (1f - ramp(t, .86f, .95f))
+    BoxWithConstraints(Modifier.fillMaxSize().background(h.surface2)) {
+        val fw = maxWidth * .68f; val fh = fw * 9f / 16f; val pw = maxWidth * .17f; val ph = minOf(pw * 2.6f, maxHeight * .86f)
+        Frame(Modifier.align(Alignment.CenterStart).padding(start = maxWidth * .05f).size(fw, fh), 12.dp) {
+            if (k == 3) Column(Modifier.fillMaxSize().graphicsLayer { alpha = on }.background(h.surface).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                repeat(3) { i -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(fw * .26f, fw * .26f * 9f / 16f).clip(RoundedCornerShape(6.dp)).background(h.segOn))
+                    Column(Modifier.padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(Modifier.size(fw * (.46f - i * .05f), 8.dp).clip(CircleShape).background(h.segOn)); Box(Modifier.size(fw * .24f, 6.dp).clip(CircleShape).background(h.seg))
+                    }
+                } }
+            }
+            if (k == 4) Column(Modifier.align(Alignment.Center).graphicsLayer { alpha = on }.width(fw * .5f).clip(RoundedCornerShape(12.dp)).background(h.surface).padding(8.dp)) {
+                listOf(Lucide.ListPlus, Lucide.Clock, Lucide.Download).forEachIndexed { i, ic -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (i == 0) h.segOn else Color.Transparent).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(ic, null, Modifier.size(18.dp), tint = h.ink2); Box(Modifier.padding(start = 10.dp).size(fw * (.26f - i * .04f), 7.dp).clip(CircleShape).background(if (i == 0) h.ink2 else h.line))
+                } }
+            }
+            if (k == 0) Box(Modifier.align(Alignment.Center).graphicsLayer { alpha = on }.size(56.dp).clip(CircleShape).background(h.accent), contentAlignment = Alignment.Center) { Icon(Lucide.Pause, null, Modifier.size(26.dp), tint = h.onAccent) }
+            if (k == 1) Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(fw * .36f).graphicsLayer { alpha = on }.clip(RoundedCornerShape(topStartPercent = 100, bottomStartPercent = 100)).background(Color.White.copy(alpha = .22f)), contentAlignment = Alignment.Center) {
+                Text(tr("+10 с"), style = T.title, color = Color.White)
+            }
+            if (k == 2) Row(Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = on }.padding(10.dp).clip(CircleShape).background(Color.Black.copy(alpha = .65f)).padding(horizontal = 14.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                listOf(Lucide.Captions, Lucide.Gauge, Lucide.Settings2).forEach { Icon(it, null, Modifier.size(20.dp), tint = Color.White) }
+            }
+            if (k < 3) Bar(if (k == 1) .38f + .1f * ramp(t, .2f, .3f) else .38f, null, Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 8.dp))
+        }
+        Column(Modifier.align(Alignment.CenterEnd).padding(end = maxWidth * .05f).size(pw, ph).clip(RoundedCornerShape(pw * .3f)).background(h.segOn).padding(pw * .1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            val ring = pw * .8f
+            @Composable fun lit(yes: Boolean) = if (yes) androidx.compose.ui.graphics.lerp(h.ink2, h.link, on) else h.ink2
+            Box(Modifier.size(ring).clip(CircleShape).background(h.surface)) {
+                Icon(Lucide.ChevronUp, null, Modifier.align(Alignment.TopCenter).size(ring * .26f), tint = lit(k == 2)); Icon(Lucide.ChevronDown, null, Modifier.align(Alignment.BottomCenter).size(ring * .26f), tint = lit(k == 2))
+                Icon(Lucide.ChevronLeft, null, Modifier.align(Alignment.CenterStart).size(ring * .26f), tint = lit(k == 1)); Icon(Lucide.ChevronRight, null, Modifier.align(Alignment.CenterEnd).size(ring * .26f), tint = lit(k == 1))
+                Box(Modifier.align(Alignment.Center).size(ring * .42f).clip(CircleShape).background(androidx.compose.ui.graphics.lerp(h.segOn, h.accent, if (k == 0 || k == 4) on else 0f)))
+            }
+            Spacer(Modifier.height(pw * .16f))
+            Box(Modifier.align(Alignment.Start).size(ring * .4f).clip(CircleShape).background(androidx.compose.ui.graphics.lerp(h.surface, h.accent, if (k == 3) on else 0f)), contentAlignment = Alignment.Center) {
+                Icon(Lucide.ArrowLeft, null, Modifier.size(ring * .22f), tint = androidx.compose.ui.graphics.lerp(h.ink2, h.onAccent, if (k == 3) on else 0f))
+            }
+        }
     }
 }
 

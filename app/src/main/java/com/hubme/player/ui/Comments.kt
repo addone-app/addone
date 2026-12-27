@@ -172,9 +172,10 @@ private fun Composer() {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(me?.avatar, me?.name, 30.dp)
-            Box(Modifier.weight(1f).padding(start = 10.dp).clip(RoundedCornerShape(12.dp)).background(h.field).padding(horizontal = 12.dp, vertical = 10.dp)) {
+            val tv = rememberTvField()
+            Box(Modifier.weight(1f).padding(start = 10.dp).clip(RoundedCornerShape(12.dp)).background(h.field).then(tv.box()).padding(horizontal = 12.dp, vertical = 10.dp)) {
                 if (text.isEmpty()) Text(if (to != null) tr("Ваш ответ…") else tr("Добавьте комментарий…"), style = T.body, color = h.placeholder)
-                BasicTextField(text, { text = it }, textStyle = T.body.copy(color = h.ink), cursorBrush = SolidColor(h.accent), maxLines = 6, modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp))
+                BasicTextField(text, { text = it }, textStyle = T.body.copy(color = h.ink), cursorBrush = SolidColor(h.accent), maxLines = 6, modifier = Modifier.fillMaxWidth().heightIn(min = 20.dp).then(tv.text()))
             }
             val busy = acting == "comment" || acting == "reply"
             Box(Modifier.padding(start = 6.dp)) {

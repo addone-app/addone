@@ -61,6 +61,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -107,7 +110,7 @@ fun IconBtn(
             .size(size)
             .clip(CircleShape)
             .background(back ?: if (filled) h.hover else Color.Transparent)
-            .clickable(enabled = enabled, role = Role.Button, interactionSource = remember { MutableInteractionSource() }, indication = ripple(bounded = true, color = tint ?: h.ink), onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, interactionSource = remember { MutableInteractionSource() }, indication = if (Tv.on) androidx.compose.foundation.LocalIndication.current else ripple(bounded = true, color = tint ?: h.ink), onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
@@ -117,10 +120,10 @@ fun IconBtn(
 
 /** круглая «Играть/Пауза» — главное действие (акцент) */
 @Composable
-fun PlayCircle(playing: Boolean, busy: Boolean, onClick: () -> Unit, size: Dp = 56.dp, enabled: Boolean = true) {
+fun PlayCircle(playing: Boolean, busy: Boolean, onClick: () -> Unit, size: Dp = 56.dp, enabled: Boolean = true, modifier: Modifier = Modifier) {
     val h = hx
     Box(
-        Modifier.size(size).clip(CircleShape).background(h.accent.copy(alpha = if (enabled) 1f else 0.4f))
+        modifier.size(size).clip(CircleShape).background(h.accent.copy(alpha = if (enabled) 1f else 0.4f))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = if (playing) tr("Пауза") else tr("Играть") },
         contentAlignment = Alignment.Center,
@@ -154,7 +157,7 @@ fun Btn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: 
             .clip(RoundedCornerShape(10.dp))
             .background(bg.copy(alpha = if (enabled) bg.alpha else bg.alpha * 0.5f))
             .then(if (kind == BtnKind.Secondary && !h.dark) Modifier.border(1.dp, h.line, RoundedCornerShape(10.dp)) else Modifier)
-            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled && !busy, role = Role.Button, interactionSource = null, indication = tvRing(10.dp), onClick = onClick)
             .padding(horizontal = if (small) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -261,18 +264,20 @@ fun VideoCard(t: Track, onPlay: () -> Unit, onMenu: () -> Unit, modifier: Modifi
     val h = hx
     val cur = sel(t.id) { it.track?.id == t.id }
     val playing = sel(t.id) { it.playing && it.track?.id == t.id }
-    Column(modifier.combinedClickable(onClick = onPlay, onLongClick = onMenu)) {
+    Column(modifier.tvSpot(t.id).combinedClickable(onClick = onPlay, onLongClick = onMenu)) {
         Thumb(t, Modifier.fillMaxWidth(), radius = if (edge) 0.dp else 12.dp, hq = true, playingNow = cur, isPlaying = playing)
-        Row(Modifier.padding(start = if (edge) 16.dp else 0.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.Top) {
+        // телевизор: рамка выбора вокруг карточки — слова от неё чуть отступают
+        Row(Modifier.padding(start = if (edge) 16.dp else if (Tv.on) 8.dp else 0.dp, top = 10.dp, bottom = if (Tv.on) 10.dp else 4.dp), verticalAlignment = Alignment.Top) {
             if (t.avatar != null || onChannel != null) {
-                Box(Modifier.padding(end = 10.dp, top = 2.dp).clip(CircleShape).clickable(enabled = onChannel != null) { onChannel?.invoke() }) { Avatar(t.avatar, t.channel, 34.dp) }
+                Box(Modifier.padding(end = 10.dp, top = 2.dp).clip(CircleShape).clickable(enabled = onChannel != null && !Tv.on) { onChannel?.invoke() }) { Avatar(t.avatar, t.channel, 34.dp) } // пульту — в меню ⋮
             }
             Column(Modifier.weight(1f)) {
                 Text(t.title.ifBlank { tr("Ролик") }, style = T.row, color = if (cur) h.link else h.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val m = metaLine(t)
                 if (m.isNotEmpty()) Text(m, style = T.meta, color = h.faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
             }
-            IconBtn(Lucide.EllipsisVertical, tr("Ещё"), onMenu, size = 40.dp, iconSize = 18.dp)
+            // с пульта меню — «ОК» с удержанием: вправо от карточки — следующая карточка
+            IconBtn(Lucide.EllipsisVertical, tr("Ещё"), onMenu, if (Tv.on) Modifier.focusProperties { canFocus = false } else Modifier, size = 40.dp, iconSize = 18.dp)
         }
     }
 }
@@ -283,10 +288,11 @@ fun VideoCard(t: Track, onPlay: () -> Unit, onMenu: () -> Unit, modifier: Modifi
 fun TrackRow(t: Track, onPlay: () -> Unit, onMenu: () -> Unit, modifier: Modifier = Modifier, current: Boolean = false, played: Boolean = false, narrow: Boolean = false, trailing: (@Composable RowScope.() -> Unit)? = null) {
     val h = hx
     val playing = sel(current) { current && it.playing }
+    val dots = remember { FocusRequester() }; val row = remember { FocusRequester() } // пульт: вправо — «⋮», влево — обратно на ролик
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
             .background(if (current) h.accent.copy(alpha = .09f) else Color.Transparent)
-            .combinedClickable(onClick = onPlay, onLongClick = onMenu)
+            .tvSpot(t.id).then(if (Tv.on && trailing == null) Modifier.focusRequester(row).focusProperties { right = dots } else Modifier).combinedClickable(onClick = onPlay, onLongClick = onMenu)
             .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -298,7 +304,7 @@ fun TrackRow(t: Track, onPlay: () -> Unit, onMenu: () -> Unit, modifier: Modifie
             val m = metaLine(t, withChannel = !narrow)
             if (m.isNotEmpty()) Text(m, style = T.meta, color = h.faint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
         }
-        if (trailing != null) trailing() else IconBtn(Lucide.EllipsisVertical, tr("Ещё"), onMenu, size = 40.dp, iconSize = 18.dp)
+        if (trailing != null) trailing() else IconBtn(Lucide.EllipsisVertical, tr("Ещё"), onMenu, if (Tv.on) Modifier.focusRequester(dots).focusProperties { left = row } else Modifier, size = 40.dp, iconSize = 18.dp)
     }
 }
 
@@ -350,13 +356,16 @@ data class MenuItem(val label: String, val icon: ImageVector? = null, val danger
  * Высоту держит в пределах экрана (и над клавиатурой), длинное прокручивается. Закрывается касанием мимо и «Назад».
  */
 @Composable
-fun TapMenu(onDismiss: () -> Unit, width: androidx.compose.ui.unit.Dp = 320.dp, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+fun TapMenu(onDismiss: () -> Unit, width: androidx.compose.ui.unit.Dp = 320.dp, page: Any? = null, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val h = hx
     // пока меню открыто, кнопки плеера под ним остаются (Video.kt)
     androidx.compose.runtime.DisposableEffect(Unit) { Ui.menus++; onDispose { Ui.menus-- } }
     val d = androidx.compose.ui.platform.LocalDensity.current
     val root = androidx.compose.ui.platform.LocalView.current.rootView
-    val at = remember { androidx.compose.ui.unit.IntOffset(Ui.tapX, Ui.tapY) }
+    // с пультом касания нет — меню справа, ближе к середине
+    val at = remember { if (Tv.on) androidx.compose.ui.unit.IntOffset(root.width * 9 / 10, root.height / 5) else androidx.compose.ui.unit.IntOffset(Ui.tapX, Ui.tapY) }
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    LaunchedEffect(page) { scroll.scrollTo(0) } // другая страница меню — с начала
     val gap = with(d) { 10.dp.roundToPx() }
     val edge = with(d) { 8.dp.roundToPx() }
     val top = androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(d) + edge
@@ -404,7 +413,7 @@ fun TapMenu(onDismiss: () -> Unit, width: androidx.compose.ui.unit.Dp = 320.dp, 
                 .graphicsLayer { alpha = a; scaleX = 0.92f + 0.08f * a; scaleY = 0.92f + 0.08f * a; transformOrigin = origin }
                 .width(if (width < wide) width else wide).heightIn(max = maxH)
                 .clip(shape).background(h.surface).border(1.dp, h.line, shape)
-                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(vertical = 6.dp),
             content = content,
         )
@@ -446,7 +455,7 @@ fun LangPick(style: androidx.compose.ui.text.TextStyle = T.body) {
         Text(now, style = style, color = h.ink2, maxLines = 1)
         Icon(Lucide.ChevronDown, null, Modifier.padding(start = 4.dp).size(16.dp), tint = h.ink2)
     }
-    if (open) SheetMenu(tr("Язык"), listOf(MenuItem(tr("Как в телефоне"), checked = lang.choice.isEmpty()) { lang.pick(ctx, "") }) +
+    if (open) SheetMenu(tr("Язык"), listOf(MenuItem(tr("Как в системе"), checked = lang.choice.isEmpty()) { lang.pick(ctx, "") }) +
         lang.ALL.map { (c, n) -> MenuItem(n, checked = lang.choice == c) { lang.pick(ctx, c) } }, { open = false }, width = 220.dp)
 }
 
@@ -467,6 +476,7 @@ fun Modifier.pad(p: PaddingValues) = this.padding(p)
 /** «Наверх» — когда список пролистан далеко */
 @Composable
 fun ScrollTopButton(visible: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    if (Tv.on) return // пультом наверх — «Назад» и вкладка; кнопка поверх карточек только ловит выбор
     val h = hx
     androidx.compose.animation.AnimatedVisibility(
         visible,

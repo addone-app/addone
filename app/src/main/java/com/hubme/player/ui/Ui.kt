@@ -144,6 +144,7 @@ object Ui {
             stack.size > 1 -> stack.removeAt(stack.lastIndex)
             topic != null && top == Screen.Home -> topic = null
             subsCh != null && top == Screen.Subs -> { subsCh = null; Graph.repo.filterSubs(null) }
+            Tv.on && top != Screen.Home -> go(Screen.Home) // с пульта: сначала на главную, с главной — выход
             else -> return false
         }
         return true
@@ -166,6 +167,7 @@ object Ui {
 
     fun openWatch() {
         comments = false
+        if (Tv.on) { fullscreen = true; watchOpen = true; scope.launch { shrink.snapTo(0f) }; return }
         scope.launch {
             if (!watchOpen) {
                 shrink.snapTo(1f); watchOpen = true

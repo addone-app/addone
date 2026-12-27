@@ -74,6 +74,9 @@ class YtDlp(private val ctx: Context, private val account: Account) {
 
     private fun boot() = scope.launch {
         try {
+            // приложение обновилось, а модуль ещё ни разу сам не обновлялся — остался бы из прежнего APK, годовалый:
+            // первая попытка открыть ролик с ним уходила впустую. Берём тот, что приехал с приложением
+            if (!File(base, "yt-dlp.version").exists() && ytdlpFile.exists() && ytdlpFile.length() != ctx.resources.openRawResource(com.hubme.player.R.raw.ytdlp).use { it.available().toLong() }) { prevFile.delete(); ytdlpFile.delete() }
             YoutubeDL.getInstance().init(ctx)
             if (prevFile.exists()) back() // обновление оборвалось до проверки — прежняя версия
             startServer()
