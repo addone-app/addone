@@ -52,7 +52,6 @@ SHA-256: b5e24ccabad75a237cac0fbfe44bdd84db315958ab31034c2f23c6d219321e09
 
 - YouTube doesn't approve of third-party players. If you sign in, use a spare account.
 - YouTube changes often, so a video may stop opening until the next update.
-- Chromecast hasn't been tested on a real TV yet.
 
 Something broke? [Open an issue](https://github.com/addone-app/addone/issues) and attach the log from **Settings → Activity log**. It lists the IDs of videos you watched, so look through it first. Links and network addresses are removed from it.
 
@@ -122,7 +121,6 @@ aDDone показывает ролики YouTube без рекламы: ни п�
 
 - YouTube не одобряет сторонние плееры. Если входите, лучше взять запасной аккаунт.
 - YouTube часто меняется, поэтому ролик может не открываться до следующего обновления.
-- Chromecast на настоящем телевизоре ещё не проверен.
 
 Что-то сломалось? [Напишите нам](https://github.com/addone-app/addone/issues), можно по-русски, и приложите журнал: **Настройки → Журнал работы**. В нём есть номера роликов, которые вы смотрели, так что сначала просмотрите его. Ссылки и сетевые адреса из журнала убраны.
 
