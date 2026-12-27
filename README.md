@@ -2,9 +2,9 @@
 
 # aDDone
 
-Ad-free YouTube player for Android. YouTube without ads: no ads before a video, no ads in the middle. Free, open source, no account needed.
+Ad-free YouTube player for Android phones, tablets and Android TV. YouTube without ads: no ads before a video, no ads in the middle. Free, open source, no account needed.
 
-**[Download the APK](https://github.com/addone-app/addone/releases/latest)** · Android 8 or newer, phone, tablet or Android TV · [По-русски](#youtube-без-рекламы-на-android)
+**[Download the APK](https://github.com/addone-app/addone/releases/latest)** · Android 8 or newer · [По-русски](#youtube-без-рекламы-на-android)
 
 ## Why aDDone
 
@@ -87,9 +87,9 @@ aDDone is an independent project. It is not affiliated with YouTube or Google.
 
 ## YouTube без рекламы на Android
 
-aDDone показывает ролики YouTube без рекламы: ни перед роликом, ни посреди него. Бесплатный плеер с открытым кодом, аккаунт не нужен. Приложение полностью на русском.
+aDDone показывает ролики YouTube без рекламы на телефоне, планшете и Android TV: ни перед роликом, ни посреди него. Бесплатный плеер с открытым кодом, аккаунт не нужен. Приложение полностью на русском.
 
-**[Скачать APK](https://github.com/addone-app/addone/releases/latest)** · Android 8 или новее, телефон, планшет или Android TV
+**[Скачать APK](https://github.com/addone-app/addone/releases/latest)** · Android 8 или новее
 
 ### Почему aDDone
 
