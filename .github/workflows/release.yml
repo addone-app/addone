@@ -1,0 +1,21 @@
+# The signed APK is built offline and pushed to a temporary "publish" branch; this job turns it into a release.
+name: Release
+on:
+  push:
+    branches: [publish]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          V=$(jq -r .name update.json)
+          echo "$(jq -r .sha256 update.json)  aDDone-$V.apk" | sha256sum -c
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | tail -1)apksigner" verify --print-certs "aDDone-$V.apk" | grep -q "SHA-256 digest: b5e24ccabad75a237cac0fbfe44bdd84db315958ab31034c2f23c6d219321e09"
+          gh release create "v$V" "aDDone-$V.apk" update.json --target main --latest --title "aDDone $V" --notes-file notes.md
+          git push origin --delete publish

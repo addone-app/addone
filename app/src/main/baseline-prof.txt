@@ -1,0 +1,2 @@
+Lcom/hubme/player/**;
+HSPLcom/hubme/player/**;->**(**)**

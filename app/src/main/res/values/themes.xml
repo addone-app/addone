@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- тёмная тема — основная (фон #121417) -->
+    <style name="Theme.Hubme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/hx_page</item>
+        <item name="android:colorBackground">@color/hx_page</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorAccent">@color/hx_accent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+    <color name="hx_page">#121417</color>
+    <color name="hx_accent">#A99CFF</color>
+    <color name="ic_bg_top">#25223F</color>
+    <color name="ic_bg_bottom">#13111F</color>
+</resources>
