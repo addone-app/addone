@@ -18,6 +18,7 @@ import androidx.media3.cast.SessionAvailabilityListener
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
@@ -48,7 +49,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -56,7 +59,10 @@ import java.net.NetworkInterface
 import com.hubme.player.data.tr
 
 /**
- * Трансляция на Chromecast и телевизоры с Google Cast. Приёмник — стандартный от Google. До 1.17 ему
+ * Трансляция на Chromecast, телевизоры с Google Cast и (с 1.24) телевизоры с DLNA: Samsung, LG и другие, где Google Cast
+ * нет. Им — свой путь: поиск и команды в Dlna, плеер TvPlayer, ролик до 4K одним файлом (WebMix), эфир — HLS.
+ *
+ * Google Cast. Приёмник — стандартный от Google. До 1.17 ему
  * отдавалась ссылка YouTube, и он не мог её открыть: YouTube не разрешает читать поток с чужой страницы, а приёмник —
  * страница. Теперь ролик раздаёт сам телефон (CastServer), а что именно — собирает CastFeed.
  *
@@ -68,13 +74,21 @@ object Cast {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var cc: CastContext? = null
     private var ctx: Context? = null
-    var player: CastPlayer? = null; private set
+    private var gcast: CastPlayer? = null
+    /** телевизор с DLNA, если подключены к нему */
+    private var dlna: TvPlayer? = null
+    val player: Player? get() = dlna ?: gcast
+    /** подключённому телевизору ролик идёт файлами WebM (до 4K) */
+    val webm get() = dlna?.tv?.webm == true
     private var router: MediaRouter? = null
     private val selector = MediaRouteSelector.Builder()
         .addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID)).build()
-    private val _devices = MutableStateFlow<List<MediaRouter.RouteInfo>>(emptyList())
-    val devices: StateFlow<List<MediaRouter.RouteInfo>> = _devices.asStateFlow()
-    val available get() = player != null
+    /** строка в списке «Транслировать на…» */
+    class Dev(val name: String, val about: String, val on: Boolean, val go: () -> Unit)
+    private val _devices = MutableStateFlow<List<Dev>>(emptyList())
+    val devices: StateFlow<List<Dev>> = _devices.asStateFlow()
+    private var tvs: List<Dlna.Tv> = emptyList()
+    val available get() = ctx != null
 
     private val cb = object : MediaRouter.Callback() {
         override fun onRouteAdded(r: MediaRouter, route: MediaRouter.RouteInfo) = refresh()
@@ -91,7 +105,7 @@ object Cast {
             cc = c
             router = MediaRouter.getInstance(ctx)
             c.sessionManager.addSessionManagerListener(sessions, CastSession::class.java)
-            player = CastPlayer(c, Converter).apply {
+            gcast = CastPlayer(c, Converter).apply {
                 setSessionAvailabilityListener(object : SessionAvailabilityListener {
                     override fun onCastSessionAvailable() {
                         val s = c.sessionManager.currentCastSession
@@ -100,6 +114,7 @@ object Cast {
                     }
                     override fun onCastSessionUnavailable() {
                         client?.unregisterCallback(tv); client = null
+                        if (dlna != null) return // перешли на телевизор с DLNA: трансляция продолжается там
                         forget()
                         Graph.engine.fromCast(lastPos)
                     }
@@ -111,20 +126,117 @@ object Cast {
     /** искать устройства, пока открыт выбор (поиск расходует батарею — только тогда) */
     private var scanning = false
     private var fg = true
-    fun startScan() { scanning = true; scan(); refresh() }
+    fun startScan() { scanning = true; tvs = tvs.filter { it.id == dlna?.tv?.id }; scan(); refresh() }
     fun stopScan() { scanning = false; scan() }
     /** приложение ушло в фон с открытым выбором — поиск тоже останавливается, вернулись — снова */
     fun foreground(on: Boolean) { fg = on; scan() }
     private fun scan() {
-        val r = router ?: return
-        if (scanning && fg) r.addCallback(selector, cb, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY) else r.removeCallback(cb)
+        val go = scanning && fg
+        router?.let { r -> if (go) r.addCallback(selector, cb, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY) else r.removeCallback(cb) }
+        look?.cancel(); look = null
+        if (go) look = scope.launch { lookAround() }
     }
     private fun refresh() {
-        val r = router ?: return
-        _devices.value = r.routes.filter { !it.isDefault && it.isEnabled && it.matchesSelector(selector) }
+        val cast = router?.routes.orEmpty().filter { !it.isDefault && it.isEnabled && it.matchesSelector(selector) }
+            .map { r -> Dev(r.name, r.description?.takeIf { it.isNotBlank() } ?: "Chromecast", r.isSelected && dlna == null) { leaveTv(); router?.selectRoute(r) } }
+        // телевизор с Google Cast отвечает и как DLNA — вторая строка ни к чему: Chromecast умеет больше
+        _devices.value = cast + tvs.filter { t -> cast.none { it.name == t.name } }.map { t -> Dev(t.name, t.model, dlna?.tv?.id == t.id) { connect(t) } }
     }
-    fun connect(route: MediaRouter.RouteInfo) { router?.selectRoute(route) }
-    fun disconnect() { cc?.sessionManager?.endCurrentSession(true) }
+    fun disconnect() { if (dlna != null) finish(true) else cc?.sessionManager?.endCurrentSession(true) }
+
+    // ── телевизоры с DLNA ──
+    private var look: Job? = null
+    private var joining: Job? = null
+    /** Wi‑Fi (или кабель): соединения с телевизором — только через него, даже если интернет сейчас по мобильной сети */
+    private fun home(): android.net.Network? {
+        val cm = ctx?.getSystemService(ConnectivityManager::class.java) ?: return null
+        @Suppress("DEPRECATION")
+        return cm.allNetworks.firstOrNull { n -> cm.getNetworkCapabilities(n)?.let { !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && (it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || it.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) } == true }
+    }
+    /** VPN забирает себе все соединения приложения — телевизор в домашней сети из‑за него может быть не виден */
+    val vpn: Boolean get() { val cm = ctx?.getSystemService(ConnectivityManager::class.java) ?: return false; return cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+    private val dial = Dlna.Dial { host, port ->
+        java.net.Socket().apply {
+            if (!host.isLoopbackAddress) try { home()?.bindSocket(this) } catch (_: java.io.IOException) { }
+            try { connect(java.net.InetSocketAddress(host, port), 4000) } catch (e: java.io.IOException) { close(); throw e }
+        }
+    }
+    /** ищем, пока список открыт: телевизор могли включить уже после */
+    private suspend fun lookAround() {
+        while (true) {
+            val net = home()
+            if (net == null) { delay(2000); continue }
+            try {
+                withContext(Dispatchers.IO) {
+                    val my = ctx?.getSystemService(ConnectivityManager::class.java)?.getLinkProperties(net)?.linkAddresses?.map { it.address }?.firstOrNull { it is Inet4Address }
+                    val job = currentCoroutineContext()[Job]
+                    java.net.MulticastSocket(java.net.InetSocketAddress(my, 0)).use { s ->
+                        try { net.bindSocket(s) } catch (_: java.io.IOException) { }
+                        if (my != null) NetworkInterface.getByInetAddress(my)?.let { s.networkInterface = it }
+                        s.timeToLive = 2
+                        Dlna.search(s, 4000, { job?.isActive == false }) { host, url -> scope.launch { found(host, url) } }
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Graph.engine.trace("поиск телевизоров: ${e.javaClass.simpleName} ${e.message?.take(60)}") }
+            delay(3000)
+        }
+    }
+    internal suspend fun found(host: InetAddress, url: String) {
+        val t = withContext(Dispatchers.IO) { try { Dlna.read(host, url, dial) } catch (e: Exception) { Graph.engine.trace("телевизор: описание — ${e.javaClass.simpleName} ${e.message?.take(60)}"); null } } ?: return
+        if (tvs.none { it.id == t.id }) Graph.engine.trace("телевизор найден: ${t.model}, 4K=${t.uhd}, webm=${t.webm}")
+        tvs = tvs.filter { it.id != t.id } + t
+        refresh()
+    }
+    fun connect(t: Dlna.Tv) {
+        joining?.cancel()
+        joining = scope.launch {
+            val p = TvPlayer(t, dial, Watch())
+            if (!p.hello()) { p.drop(false); Graph.engine.flash(tr("Не удалось подключиться к телевизору. Попробуйте ещё раз")); return@launch }
+            if (gcast?.isCastSessionAvailable == true) cc?.sessionManager?.endCurrentSession(true)
+            dlna?.let { it.drop(it.tv.id != t.id); forget() }
+            dlna = p; cap = null; stalls.clear()
+            Graph.engine.listenTv(p)
+            Graph.engine.toCast(t.name)
+            refresh()
+        }
+    }
+    /** уходим к другому приёмнику */
+    private fun leaveTv() { if (dlna != null) finish(true) }
+    private fun finish(stop: Boolean) {
+        val p = dlna ?: return
+        val at = pos()
+        p.drop(stop)
+        dlna = null
+        forget()
+        Graph.engine.fromCast(at)
+        refresh()
+    }
+    /** что говорит телевизор с DLNA; прежний, уже отпущенный, не слушаем */
+    private class Watch : TvPlayer.Events {
+        private val mine get() = sent
+        override fun started() { if (mine && !took) { took = true; job?.cancel(); Graph.engine.trace("трансляция: телевизор играет"); Graph.engine.castRate() } }
+        override fun ended() { if (mine) { sent = false; Graph.engine.castEnded() } }
+        override fun failed(why: String) = Cast.failed(why)
+        override fun closed() { if (dlna != null) finish(false) }
+        override fun stalled() = Cast.stalled()
+    }
+    /** потолок качества, если сеть не успевает: телевизор сам качество не снижает */
+    private var cap: Int? = null
+    private val stalls = ArrayDeque<Long>()
+    private fun stalled() {
+        val sh = show ?: return
+        val now = SystemClock.elapsedRealtime()
+        stalls.addLast(now); while (stalls.isNotEmpty() && now - stalls.first() > 90_000) stalls.removeFirst()
+        Graph.engine.trace("трансляция: телевизор ждёт данных (${stalls.size})")
+        if (stalls.size < 2 || way != 0) return
+        val h = shown ?: return
+        val next = sh.st.webm.filter { it.height > 0 }.map { Engine.qh(it.width, it.height) }.distinct().filter { it < h }.maxOrNull() ?: return
+        cap = next; stalls.clear()
+        Graph.engine.flash(tr("Сеть не успевает — на телевизоре {0}p", next))
+        play(0, pos())
+    }
+    /** качество, которое сейчас на телевизоре с DLNA */
+    private var shown: Int? = null
 
     private val sessions = object : SessionManagerListener<CastSession> {
         override fun onSessionStartFailed(s: CastSession, e: Int) {
@@ -142,12 +254,12 @@ object Cast {
     }
 
     // ── ролик на телевизоре ──
-    private class Show(val st: Stream, val title: String, val lang: String?, val maxH: Int)
+    private class Show(val st: Stream, val title: String, val lang: String?, /** null — лучшее для этого телевизора */ val maxH: Int?)
     private class Tag(val live: Boolean, val packedAudio: Boolean)
     @Volatile private var show: Show? = null
     private var client: RemoteMediaClient? = null
     private var job: Job? = null
-    /** чем пробуем: 0 — DASH, 1 — HLS, 2 — один файл 360p */
+    /** чем пробуем: 0 — DASH (телевизору с DLNA — один файл WebM до 4K), 1 — HLS, 2 — один файл 360p */
     private var way = 0
     /** ролик отдан телевизору, ждём его ответа */
     private var sent = false
@@ -166,7 +278,7 @@ object Cast {
     private val server = CastServer({ Graph.engine.mediaHttp.newCall(it) }, log = { Graph.engine.trace(it) })
 
     /** отдать ролик на телевизор с места startMs; lang — язык звука, maxH — потолок качества */
-    fun load(st: Stream, title: String, startMs: Long, lang: String?, maxH: Int) {
+    fun load(st: Stream, title: String, startMs: Long, lang: String?, maxH: Int?) {
         if (player == null) return
         if (renewId != st.id) { renewId = st.id; renews = 0 }
         show = Show(st, title, lang, maxH)
@@ -194,7 +306,11 @@ object Cast {
             Graph.engine.trace("трансляция: ${sh.st.id} — ${NAMES[way]}, с ${pos / 1000} с")
             // эфир — без указания места: тогда приёмник начинает с живого края, а с нулём (так шлёт библиотека) — с начала окна
             val c = client
-            if (sh.st.live && c != null) c.queueLoad(arrayOf(Converter.toMediaQueueItem(item)), 0, MediaStatus.REPEAT_MODE_REPEAT_OFF, null)
+            val d = dlna
+            if (d != null) {
+                val m = item.localConfiguration!!
+                d.open(item, m.uri.toString(), m.mimeType ?: MimeTypes.VIDEO_MP4, sh.title, sh.st.thumb ?: Links.thumb(sh.st.id, true), if (sh.st.live) 0L else ((sh.st.duration ?: 0.0) * 1000).toLong(), pos)
+            } else if (sh.st.live && c != null) c.queueLoad(arrayOf(Converter.toMediaQueueItem(item)), 0, MediaStatus.REPEAT_MODE_REPEAT_OFF, null)
             else { p.setMediaItem(item, pos); p.prepare(); p.playWhenReady = true }
             sent = true
             // приёмник молчит — чаще всего телевизор не видит телефон (гостевая сеть, изоляция клиентов в роутере)
@@ -210,15 +326,20 @@ object Cast {
     private suspend fun share(addr: InetAddress) {
         currentCoroutineContext().ensureActive()
         // библиотека Google отвечает только на главном потоке, а ролик готовится в фоне
-        val tv = withContext(Dispatchers.Main) { cc?.sessionManager?.currentCastSession?.castDevice?.inetAddress as? Inet4Address }
+        val tv = withContext(Dispatchers.Main) { peer() }
         server.start(addr, tv)
         if (!addr.isLoopbackAddress && show == null) { server.stop(); throw kotlinx.coroutines.CancellationException("трансляция закончилась") }
     }
+    /** адрес приёмника */
+    private fun peer(): Inet4Address? = (dlna?.tv?.host ?: cc?.sessionManager?.currentCastSession?.castDevice?.inetAddress) as? Inet4Address
     private suspend fun build(sh: Show, way: Int, addr: InetAddress): MediaItem? = withContext(Dispatchers.IO) {
         val st = sh.st
+        val d = dlna?.tv
+        val maxH = minOf(sh.maxH ?: if (d?.uhd == true) 2160 else 1080, cap ?: Int.MAX_VALUE)
+        shown = null
         val (url, mime, tag) = when (way) {
-            0 -> dash(st, sh.lang, sh.maxH, addr)?.let { Triple(it, MimeTypes.APPLICATION_MPD, Tag(live = false, packedAudio = false)) }
-            1 -> hls(st, sh.lang, sh.maxH, addr)?.let { Triple(it.first, MimeTypes.APPLICATION_M3U8, Tag(st.live, it.second)) }
+            0 -> if (d != null) { if (d.webm) mix(st, sh.lang, maxH, addr)?.let { Triple(it, MimeTypes.VIDEO_WEBM, Tag(live = false, packedAudio = false)) } else null } else dash(st, sh.lang, maxH, addr)?.let { Triple(it, MimeTypes.APPLICATION_MPD, Tag(live = false, packedAudio = false)) }
+            1 -> hls(st, sh.lang, maxH, addr)?.let { Triple(it.first, MimeTypes.APPLICATION_M3U8, Tag(st.live, it.second)) }
             else -> st.progressive?.takeIf { !st.live }?.let { u -> share(addr); val f = server.feed(st.headers, false); f.file("v.mp4", "video/mp4", u); Triple(f.url("v.mp4"), MimeTypes.VIDEO_MP4, Tag(false, false)) }
         } ?: return@withContext null
         MediaItem.Builder().setUri(url).setMediaId(st.id).setMimeType(mime).setTag(tag)
@@ -240,10 +361,43 @@ object Cast {
         val sec = sidx?.let { CastFeed.seconds(it) } ?: st.duration ?: return@coroutineScope null
         share(addr)
         val f = server.feed(st.headers, false)
+        f.links = links(st)
         found.forEachIndexed { i, (v, _) -> f.file("v$i.mp4", "video/mp4", v.url) }
         f.file("a.mp4", "audio/mp4", a.url)
+        whole(f.links!!)
         f.text("v.mpd", "application/dash+xml", CastFeed.mpd(sec, found.mapIndexed { i, (v, x) -> Triple(v, x, f.root + "v$i.mp4") }, Triple(a, ai, f.root + "a.mp4")))
         f.url("v.mpd")
+    }
+
+    /** телевизору с DLNA: видео VP9 и звук Opus одним файлом WebM, до 4K; указатели — из начала обоих файлов */
+    internal suspend fun mix(st: Stream, lang: String?, maxH: Int, addr: InetAddress): String? = coroutineScope {
+        if (st.live) return@coroutineScope null
+        val a = CastFeed.audio(st.webm, lang) ?: return@coroutineScope null
+        val v = CastFeed.best(st.webm, maxH) ?: return@coroutineScope null
+        val ax = async(Dispatchers.IO) { webHead(st, a) }
+        val vx = webHead(st, v) ?: return@coroutineScope null
+        val m = WebMix.make(vx, ax.await() ?: return@coroutineScope null) ?: return@coroutineScope null
+        share(addr)
+        val f = server.feed(st.headers, false)
+        f.links = links(st)
+        f.mix("v.webm", m, v.url, a.url)
+        whole(f.links!!)
+        shown = Engine.qh(v.width, v.height)
+        Graph.engine.trace("трансляция: ${shown}p${if (v.hdr) " HDR" else ""} ${v.fps} к/с, ${v.bitrate / 1000} кбит/с")
+        f.url("v.webm")
+    }
+    private fun links(st: Stream) = CastLinks(Graph.engine.mediaHttp, st.headers, { Graph.engine.trace("трансляция: $it") }) {
+        try { runBlocking { Graph.ytdlp.resolve(st.id) }.let { n -> (n.webm + n.direct).map { it.url } } } catch (e: Exception) { Graph.engine.trace("трансляция: ссылки — ${e.message?.take(80)}"); null }
+    }
+    /** YouTube отдаёт только начало ролика? С начала — меняем ссылки, пока оно идёт; с середины — сперва ссылки, потом показ */
+    private suspend fun whole(l: CastLinks) {
+        val x = scope.async(Dispatchers.IO) { l.check() }
+        if (startAt > 40_000) withTimeoutOrNull(20_000) { x.await() }
+    }
+    private fun webHead(st: Stream, f: DirectFile): WebMix.Src? {
+        val b = part(st, f.url, 0L..8191L) ?: return null
+        val n = WebMix.need(b) ?: return null
+        return WebMix.parse(if (n <= b.size) b else part(st, f.url, 0L..(n - 1L)) ?: return null)
     }
 
     /** эфир и запасной путь: HLS через телефон; второе — звук отдельными кусками */
@@ -307,7 +461,7 @@ object Cast {
     }
 
     /** убрать ролик с телевизора, трансляция остаётся */
-    fun clear() { job?.cancel(); sent = false; show = null; player?.stop(); player?.clearMediaItems(); hold(false) }
+    fun clear() { job?.cancel(); sent = false; show = null; dlna?.let { it.close(); hold(false); return }; player?.stop(); player?.clearMediaItems(); hold(false) }
     private fun forget() { job?.cancel(); sent = false; took = false; show = null; server.stop() /* show — раньше stop: см. share */; hold(false) }
 
     // ── телефон не засыпает, пока телевизор берёт у него ролик; пауза дольше 10 мин — отпускаем (батарея) ──
@@ -334,7 +488,7 @@ object Cast {
 
     /** адрес телефона в той же сети, где телевизор (не VPN и не мобильная сеть) */
     private fun lan(): InetAddress? {
-        val tv = cc?.sessionManager?.currentCastSession?.castDevice?.inetAddress as? Inet4Address
+        val tv = peer()
         if (tv != null) try {
             for (n in NetworkInterface.getNetworkInterfaces()) if (n.isUp && !n.isLoopback && !n.isPointToPoint) for (a in n.interfaceAddresses) {
                 val my = a.address as? Inet4Address ?: continue
@@ -356,7 +510,7 @@ object Cast {
     }
 
     private const val WAYS = 3
-    private val NAMES = arrayOf("DASH", "HLS", "файл 360p", "ничего")
+    private val NAMES get() = arrayOf(if (dlna != null) "WebM" else "DASH", "HLS", "файл 360p", "ничего")
 
     /** эфир помечаем эфиром, а формат кусков HLS называем прямо: приёмник его не угадывает (звук YouTube — отдельный AAC) */
     private object Converter : MediaItemConverter {

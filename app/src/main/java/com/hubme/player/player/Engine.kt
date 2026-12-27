@@ -362,9 +362,9 @@ class Engine(private val ctx: Context) {
 
     /** плеер для шторки, экрана блокировки и наушников: «вперёд/назад» — по нашей очереди */
     private val phoneSession: Player = SessionPlayer(player, this)
-    private var tvSession: Player? = null
+    private var tvSession: SessionPlayer? = null
     /** …а во время трансляции шторка, экран блокировки и кнопки громкости управляют телевизором (PlaybackService) */
-    val sessionPlayer: Player get() = (if (s.castTo != null) Cast.player?.let { c -> tvSession ?: SessionPlayer(c, this).also { tvSession = it } } else null) ?: phoneSession
+    val sessionPlayer: Player get() = (if (s.castTo != null) Cast.player?.let { c -> tvSession?.takeIf { it.wrappedPlayer === c } ?: SessionPlayer(c, this).also { tvSession = it } } else null) ?: phoneSession
 
     // выше init: watchNetwork() ставит online там же, а объявление ниже по файлу возвращало «сеть есть» (аудит 1.18)
     @Volatile private var online = true
@@ -749,10 +749,10 @@ class Engine(private val ctx: Context) {
             if (s.castTo != null) {
                 _s.update { it.copy(buffering = true) }
                 // разобран до 1.17 — прямых файлов для телевизора в разборе ещё нет
-                val cs = if (st.direct.isEmpty() && !st.live && warm != "с нуля") try { resolve(track.id, force = true) } catch (_: Exception) { st } else st
+                val cs = if ((st.direct.isEmpty() || Cast.webm && st.webm.isEmpty()) && !st.live && warm != "с нуля") try { resolve(track.id, force = true) } catch (_: Exception) { st } else st
                 if (seq != loadSeq || s.castTo == null) return@launch
                 if (cs !== st) _s.update { it.copy(stream = cs) }
-                Cast.load(cs, s.track?.title?.ifBlank { null } ?: cs.title, if (keepAt != null && keepAt > 0 && !cs.live) (keepAt * 1000).toLong() else 0L, s.lang, s.quality.toIntOrNull() ?: 1080)
+                Cast.load(cs, s.track?.title?.ifBlank { null } ?: cs.title, if (keepAt != null && keepAt > 0 && !cs.live) (keepAt * 1000).toLong() else 0L, s.lang, s.quality.toIntOrNull())
                 Graph.repo.addHistory(s.track ?: track)
                 return@launch
             }
@@ -1206,7 +1206,7 @@ class Engine(private val ctx: Context) {
         val want = if (boost) maxOf(2f, s.rate) else s.rate
         val r = if (s.stream?.live == true) minOf(want, 1f) else want
         if (player.playbackParameters.speed != r) player.playbackParameters = player.playbackParameters.withSpeed(r)
-        cast?.let { c -> if (c.playbackParameters.speed != r) c.playbackParameters = androidx.media3.common.PlaybackParameters(r) }
+        cast?.let { c -> if (c.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) && c.playbackParameters.speed != r) c.playbackParameters = androidx.media3.common.PlaybackParameters(r) }
     }
     fun setRate(r0: Float, quiet: Boolean = false) {
         // 0,25–2× с шагом 0,05
@@ -1214,7 +1214,7 @@ class Engine(private val ctx: Context) {
         _s.update { it.copy(rate = r, boost = false) }
         prefs.put("rate", r)
         applyRate()
-        if (!quiet) flash(if (s.stream?.live == true && r > 1f) tr("Прямой эфир идёт на обычной скорости") else if (r == 1f) tr("Скорость обычная") else tr("Скорость {0}×", rateLabel(r)))
+        if (!quiet) flash(if (r != 1f && cast?.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) == false) tr("Этот телевизор играет только с обычной скоростью") else if (s.stream?.live == true && r > 1f) tr("Прямой эфир идёт на обычной скорости") else if (r == 1f) tr("Скорость обычная") else tr("Скорость {0}×", rateLabel(r)))
     }
 
     /** держат палец на видео — 2×, отпустили — как было */
@@ -1449,7 +1449,8 @@ class Engine(private val ctx: Context) {
     fun toCast(name: String) {
         val pos = if (player.currentMediaItem?.mediaId == s.track?.id) player.currentPosition / 1000.0 else null
         savePos()
-        player.pause()
+        // эфир на паузе плеер продолжает качать — телефон тянул бы его дважды, для себя и для телевизора
+        if (s.stream?.live == true) player.stop() else player.pause()
         _s.update { it.copy(castTo = name) }
         trace("трансляция: начата")
         flash(tr("Трансляция на «{0}»", name))
@@ -1835,8 +1836,9 @@ class Engine(private val ctx: Context) {
     fun bufferedMs() = ctl.bufferedPosition
 
     /** слушать телевизор: играет ли, кончился ли ролик (тогда — следующий, как на телефоне) */
-    fun watchCast() {
-        Cast.player?.addListener(object : Player.Listener {
+    fun watchCast() { Cast.player?.let { listenTv(it) } }
+    fun listenTv(p: Player) {
+        p.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (s.castTo == null) return
                 _s.update { it.copy(playing = isPlaying) }

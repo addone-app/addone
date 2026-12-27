@@ -54,6 +54,12 @@ object CastFeed {
         return v.filter { Engine.qh(it.width, it.height) <= cap }.ifEmpty { v.take(1) }
     }
 
+    /** один файл не выше maxH: самый чёткий, из равных — HDR, потом больше кадров в секунду; ниже ничего нет — самый маленький */
+    fun best(all: List<DirectFile>, maxH: Int): DirectFile? {
+        val v = all.filter { it.height > 0 }
+        return v.filter { Engine.qh(it.width, it.height) <= maxH }.maxWithOrNull(compareBy({ Engine.qh(it.width, it.height) }, { it.hdr }, { it.fps }, { it.bitrate })) ?: v.minByOrNull { it.height }
+    }
+
     /** звук: выбранный язык, иначе исходный */
     fun audio(all: List<DirectFile>, lang: String?): DirectFile? {
         val a = all.filter { it.height == 0 }

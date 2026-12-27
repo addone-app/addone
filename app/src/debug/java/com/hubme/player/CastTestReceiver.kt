@@ -18,6 +18,8 @@ class CastTestReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         // подключились/отключились понарошку: приёмника нет, но весь путь внутри приложения — настоящий
         when (i.getStringExtra("fake")) { "on" -> { Graph.engine.toCast("Проверка"); return }; "off" -> { Graph.engine.fromCast(Cast.lastPos); return } }
+        // телевизор с DLNA по адресу описания: из эмулятора домашняя сеть не видна, поиск там ничего не находит
+        i.getStringExtra("tv")?.let { u -> CoroutineScope(Dispatchers.Main).launch { Cast.found(InetAddress.getByName(java.net.URI(u).host), u); if (i.getBooleanExtra("go", false)) Cast.devices.value.firstOrNull { !it.on }?.go?.invoke() }; return }
         val id = i.getStringExtra("id") ?: return
         val done = goAsync()
         CoroutineScope(Dispatchers.Default).launch {

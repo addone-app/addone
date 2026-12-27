@@ -27,11 +27,11 @@ android {
         minSdk = 31
         targetSdk = 35
         // -PverCode=21 — собрать «следующую» версию, чтобы проверить обновление
-        versionCode = (findProperty("verCode") as String?)?.toInt() ?: 24
+        versionCode = (findProperty("verCode") as String?)?.toInt() ?: 25
         // где лежит update.json с последней версией (data/Updates.kt)
         buildConfigField("String", "UPDATE_URL", "\"https://github.com/addone-app/addone/releases/latest/download/update.json\"")
         buildConfigField("String", "HOME_URL", "\"https://github.com/addone-app/addone\"")
-        versionName = (findProperty("verName") as String?) ?: "1.23"
+        versionName = (findProperty("verName") as String?) ?: "1.24"
         // Только arm64: Python для yt-dlp кладём только под него (APK вдвое меньше)
         ndk { abiFilters += listOf("arm64-v8a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -26,6 +26,7 @@ class CastServerTest {
             p == "/dead" -> res.code(403).message("Forbidden").body(b.run { ByteArray(0).toResponseBody(null) })
             p == "/list" -> res.code(200).message("OK").body(b.run { "#EXTM3U\n#EXTINF:5.0,\nhttps://r1.googlevideo.com/file\n#EXT-X-ENDLIST\n".toByteArray().toResponseBody(null) })
             p == "/huge" -> res.code(200).message("OK").body(b.run { ByteArray(9 * 1024 * 1024).toResponseBody(null) })
+            p == "/nolen" -> res.code(200).message("OK").body(object : okhttp3.ResponseBody() { override fun contentLength() = -1L; override fun contentType() = null; override fun source() = okio.Buffer().write(data) })
             range != null -> { val x = data.copyOfRange(range[0], range[1] + 1); res.code(206).message("Partial").header("Content-Range", "bytes ${range[0]}-${range[1]}/${data.size}").header("Content-Length", "${x.size}").body(b.run { x.toResponseBody(null) }) }
             else -> res.code(200).message("OK").header("Content-Length", "${data.size}").body(b.run { data.toResponseBody(null) })
         }.build()
@@ -57,6 +58,13 @@ class CastServerTest {
         val seg = t.lines().first { it.startsWith("/") }
         assertTrue(!t.contains("googlevideo"))
         get(base + seg).use { assertEquals("video/mp2t", it.header("Content-Type")); assertArrayEquals(data, it.body!!.bytes()) }
+    }
+    @Test fun `Samsung - часть списка частью, кусок без длины - с длиной`() {
+        feed.text("m.m3u8", CastServer.M3U8, "0123456789")
+        get(feed.url("m.m3u8"), "bytes=4-").use { assertEquals(206, it.code); assertEquals("bytes 4-9/10", it.header("Content-Range")); assertEquals("456789", it.body!!.string()) }
+        get(feed.url("m.m3u8"), "bytes=40-").use { assertEquals(416, it.code) }
+        feed.file("s.ts", "video/mp2t", "https://r1.googlevideo.com/nolen")
+        get(feed.url("s.ts")).use { assertEquals("300000", it.header("Content-Length")); assertArrayEquals(data, it.body!!.bytes()) }
     }
     @Test fun `слушаем только телевизор`() {
         s.start(lo, java.net.InetAddress.getByName("192.168.1.50"))

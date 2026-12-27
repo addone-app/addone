@@ -300,6 +300,21 @@ class YtDlp(private val ctx: Context, private val account: Account) {
                 else -> null
             }
         }
+        // то же в WebM: VP9 до 4K и Opus — телевизору с DLNA (Samsung) одним файлом (WebMix)
+        val webm = fmts.filter { it.o("protocol").s == "https" && it.o("ext").s == "webm" }.mapNotNull { f ->
+            val u = f.o("url").s ?: return@mapNotNull null
+            val num = { k: String -> (f.o(k) as? JsonPrimitive)?.content?.toDoubleOrNull() }
+            val v = f.o("vcodec").s ?: "none"
+            val a = f.o("acodec").s ?: "none"
+            val br = ((num("tbr") ?: num("vbr") ?: num("abr") ?: 0.0) * 1000).toInt()
+            when {
+                v.startsWith("vp") && !v.startsWith("vp8") && a == "none" -> DirectFile(u, v, br, num("width")?.toInt() ?: 0, num("height")?.toInt() ?: 0, num("fps")?.toInt() ?: 0,
+                    hdr = f.o("dynamic_range").s?.startsWith("HDR") == true || v.startsWith("vp9.2") || v.startsWith("vp09.02")).takeIf { it.width > 0 && it.height > 0 }
+                v == "none" && a == "opus" && !(f.o("format_id").s ?: "").contains("drc") -> DirectFile(u, a, br, lang = f.o("language").s,
+                    original = (f.o("format_note").s ?: "").lowercase().contains("original") || (num("language_preference") ?: 0.0) >= 10)
+                else -> null
+            }
+        }
         // автоматические субтитры: распознанные на языке ролика («-orig») и автоперевод на русский; формат WebVTT
         val auto = info.o("automatic_captions") as? JsonObject
         val vtt = { list: JsonElement? -> list.arr.firstOrNull { it.o("ext").s == "vtt" }?.o("url").s }
@@ -313,6 +328,7 @@ class YtDlp(private val ctx: Context, private val account: Account) {
             autoCaptions = autoCaptions,
             lists = lists,
             direct = direct,
+            webm = webm,
             id = info.o("id").s ?: "",
             title = info.o("title").s ?: "",
             channel = info.o("channel").s ?: info.o("uploader").s,

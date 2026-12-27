@@ -93,7 +93,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         // началась или закончилась трансляция — шторка управляет тем, что играет. Без этого во время трансляции играющим
         // считался стоящий на паузе плеер телефона, и система могла усыпить приложение, а с ним и раздачу ролика
-        scope.launch { engine.state.map { it.castTo != null }.distinctUntilChanged().collect { session?.player = engine.sessionPlayer } }
+        scope.launch { engine.state.map { it.castTo }.distinctUntilChanged().collect { session?.player = engine.sessionPlayer } }
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this).setChannelName(R.string.channel_playback).build()
                 .apply { setSmallIcon(R.drawable.ic_stat_hubme) }

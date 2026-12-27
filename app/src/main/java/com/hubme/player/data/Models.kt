@@ -30,7 +30,7 @@ data class Track(
 @Serializable
 data class DirectFile(
     val url: String, val codecs: String, val bitrate: Int, val width: Int = 0, val height: Int = 0, val fps: Int = 0,
-    val lang: String? = null, val original: Boolean = false,
+    val lang: String? = null, val original: Boolean = false, val hdr: Boolean = false,
 )
 
 /** Что нужно плееру: HLS-список (видео до 4K и все языки звука), запасные ссылки, сведения о ролике. */
@@ -64,6 +64,8 @@ data class Stream(
     val heatmap: List<Float> = emptyList(),
     /** прямые файлы H.264 и AAC — для телевизора (трансляция) */
     val direct: List<DirectFile> = emptyList(),
+    /** прямые файлы WebM: VP9 до 4K и Opus — для телевизоров с DLNA */
+    val webm: List<DirectFile> = emptyList(),
     val at: Long = System.currentTimeMillis(),
 )
 

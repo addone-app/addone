@@ -63,6 +63,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
@@ -549,20 +550,27 @@ private fun CastSheet() {
                 Icon(Lucide.X, null, Modifier.size(20.dp), tint = h.dangerInk)
                 Text(tr("Отключиться — продолжить на телефоне"), style = T.body.copy(fontSize = 15.sp), color = h.dangerInk, modifier = Modifier.padding(start = 16.dp))
             }
-            if (devs.isEmpty() && p.castTo == null) Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spinner(size = 18.dp)
-                Text(tr("Ищу Chromecast и телевизоры в этой сети Wi-Fi…"), style = T.meta.copy(fontSize = 13.sp), color = h.ink2, modifier = Modifier.padding(start = 12.dp))
+            if (devs.isEmpty() && p.castTo == null) {
+                // телевизоры отвечают за 1–3 с; дольше — подсказываем, что проверить, а искать не перестаём
+                var long by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { kotlinx.coroutines.delay(9_000); long = true }
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Spinner(size = 18.dp)
+                    Text(tr("Ищу Chromecast и телевизоры в этой сети Wi-Fi…"), style = T.meta.copy(fontSize = 13.sp), color = h.ink2, modifier = Modifier.padding(start = 12.dp))
+                }
+                if (long) Text(if (com.hubme.player.player.Cast.vpn) tr("Пока не нашёл. Включён VPN — он может закрывать телевизор: выключите его на время.") else tr("Пока не нашёл. Включите телевизор и проверьте, что он в этой же сети Wi‑Fi, а не в гостевой."),
+                    style = T.meta.copy(fontSize = 13.sp), color = h.ink, modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp))
             }
             devs.forEach { r ->
-                Row(Modifier.fillMaxWidth().clickable { com.hubme.player.player.Cast.connect(r); Graph.engine.flash(tr("Подключаюсь к «{0}»…", r.name)); Ui.castSheet = false }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(com.composables.icons.lucide.Lucide.Tv, null, Modifier.size(20.dp), tint = if (r.isSelected) h.link else h.ink2)
+                Row(Modifier.fillMaxWidth().clickable { if (!r.on) { r.go(); Graph.engine.flash(tr("Подключаюсь к «{0}»…", r.name)) }; Ui.castSheet = false }.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(com.composables.icons.lucide.Lucide.Tv, null, Modifier.size(20.dp), tint = if (r.on) h.link else h.ink2)
                     Column(Modifier.padding(start = 16.dp)) {
-                        Text(r.name, style = T.body.copy(fontSize = 15.sp), color = if (r.isSelected) h.link else h.ink)
-                        r.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = T.meta, color = h.faint) }
+                        Text(r.name, style = T.body.copy(fontSize = 15.sp), color = if (r.on) h.link else h.ink)
+                        if (r.about.isNotBlank()) Text(r.about, style = T.meta, color = h.faint)
                     }
                 }
             }
-            Text(tr("Телефон и телевизор — в одной сети Wi‑Fi. Ролик идёт через телефон: экран можно выключить, из сети не выходить. Качество — до 1080p."), style = T.meta, color = h.faint, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Text(tr("Телефон и телевизор — в одной сети Wi‑Fi. Ролик идёт через телефон: экран можно выключить, из сети не выходить. Качество — до 4K, на Chromecast — до 1080p. Телевизор может спросить разрешение — согласитесь."), style = T.meta, color = h.faint, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
     }
 }

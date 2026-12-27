@@ -242,7 +242,6 @@
 "Отключиться — продолжить на телефоне": "Disconnect and continue on phone",
 "Ищу Chromecast и телевизоры в этой сети Wi-Fi…": "Looking for Chromecast and TVs on this Wi-Fi…",
 "Подключаюсь к «{0}»…": "Connecting to {0}…",
-"Телефон и телевизор — в одной сети Wi‑Fi. Ролик идёт через телефон: экран можно выключить, из сети не выходить. Качество — до 1080p.": "Your phone and TV must be on the same Wi‑Fi. The video goes through your phone: you can turn the screen off, but stay on the network. Quality is up to 1080p.",
 "Комментарии": "Comments",
 "Популярные": "Top",
 "Новые": "Newest",
@@ -618,5 +617,10 @@
 "раз в день, в {0}:00": "once a day at {0}:00",
 "все новые": "everything new",
 "эфир": "live stream",
-"Из уведомления": "From your notification"
+"Из уведомления": "From your notification",
+"Телефон и телевизор — в одной сети Wi‑Fi. Ролик идёт через телефон: экран можно выключить, из сети не выходить. Качество — до 4K, на Chromecast — до 1080p. Телевизор может спросить разрешение — согласитесь.": "Your phone and TV must be on the same Wi‑Fi network. The video goes through the phone: you can turn the screen off, but stay on the network. Up to 4K, on Chromecast up to 1080p. If the TV asks for permission, allow it.",
+"Пока не нашёл. Включён VPN — он может закрывать телевизор: выключите его на время.": "Nothing found yet. A VPN is on and may be hiding your TV: turn it off for a while.",
+"Пока не нашёл. Включите телевизор и проверьте, что он в этой же сети Wi‑Fi, а не в гостевой.": "Nothing found yet. Turn the TV on and check that it is on this same Wi‑Fi network, not a guest one.",
+"Сеть не успевает — на телевизоре {0}p": "The network is too slow, playing at {0}p on the TV",
+"Этот телевизор играет только с обычной скоростью": "This TV only plays at normal speed"
 }

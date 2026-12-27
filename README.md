@@ -11,8 +11,9 @@ Ad-free YouTube player for Android. YouTube without ads: no ads before a video, 
 - **Recovers faster when YouTube changes.** The part that opens videos (yt-dlp) updates on its own, so a fix doesn't have to wait for a new version of the app.
 - **A feed without an account.** Recommendations are built on your phone from what you watch. No Shorts in it.
 - **Replies, not only new videos.** With an account, you're notified when someone answers your comment, and the video opens right at that reply. Quiet hours and a once-a-day digest are there too.
+- **Plays on your TV, Chromecast or not.** Samsung and other TVs that support DLNA get up to 4K with HDR. There is nothing to install on the TV.
 - **Made for foldables.** Set the phone down half-folded: video stays on top, controls move below.
-- **Small things that add up:** Chromecast, sleep timer, even volume, a graph of the most replayed parts, screen lock against stray touches.
+- **Small things that add up:** sleep timer, even volume, a graph of the most replayed parts, screen lock against stray touches.
 
 ## What it does
 
@@ -21,7 +22,7 @@ Ad-free YouTube player for Android. YouTube without ads: no ads before a video, 
 - **Up to 4K**, with quality that adapts to your connection.
 - **Picture-in-picture**, double-tap seek, hold for 2× speed, chapters, subtitles, audio tracks.
 - **Downloads** for watching offline.
-- **Chromecast** up to 1080p.
+- **Casting to a TV** over your Wi-Fi: DLNA TVs such as Samsung up to 4K, Chromecast up to 1080p. Pause, seek, volume and the next video are on your phone.
 - **Your account, if you want it:** subscriptions, likes, comments, Watch later.
 - English and Russian, dark and light themes.
 
@@ -88,8 +89,9 @@ aDDone показывает ролики YouTube без рекламы: ни п�
 - **Быстрее чинится, когда YouTube меняется.** Часть, которая открывает ролики (yt-dlp), обновляется сама, и исправление не ждёт новой версии приложения.
 - **Лента без аккаунта.** Рекомендации собираются на телефоне из того, что вы смотрите. Shorts в ней нет.
 - **Ответы, а не только новые ролики.** Со входом придёт уведомление, когда ответят на ваш комментарий, и ролик откроется сразу на этом ответе. Есть тихие часы и сводка раз в день.
+- **Показывает на телевизоре, даже если в нём нет Chromecast.** На Samsung и других телевизорах с DLNA — до 4K и HDR. Ставить на телевизор ничего не нужно.
 - **Складные телефоны.** Поставьте телефон полусложенным: видео останется сверху, кнопки перейдут вниз.
-- **Полезные мелочи:** Chromecast, таймер сна, ровная громкость, график самых пересматриваемых мест, блокировка экрана от случайных нажатий.
+- **Полезные мелочи:** таймер сна, ровная громкость, график самых пересматриваемых мест, блокировка экрана от случайных нажатий.
 
 ### Что умеет
 
@@ -98,7 +100,7 @@ aDDone показывает ролики YouTube без рекламы: ни п�
 - **До 4K**, качество подстраивается под вашу сеть.
 - **Картинка в картинке**, перемотка двойным касанием, скорость 2× удержанием, главы, субтитры, выбор языка звука.
 - **Загрузки**, чтобы смотреть без интернета.
-- **Chromecast** до 1080p.
+- **На телевизор** через ваш Wi-Fi: телевизоры с DLNA, например Samsung, — до 4K, Chromecast — до 1080p. Пауза, перемотка, громкость и следующий ролик — с телефона.
 - **Аккаунт по желанию:** подписки, лайки, комментарии, «Смотреть позже».
 - Тёмная и светлая темы.
 
