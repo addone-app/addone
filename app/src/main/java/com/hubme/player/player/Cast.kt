@@ -162,29 +162,46 @@ object Cast {
         }
     }
     /** ищем, пока список открыт: телевизор могли включить уже после */
-    private suspend fun lookAround() {
+    private suspend fun lookAround() = coroutineScope {
+        // телевизор, который уже находили, — сразу, без поиска
+        Graph.prefs.get("tvSeen", emptyList<String>()).forEach { u -> launch { try { found(InetAddress.getByName(java.net.URI(u).host), u, known = true) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { } } }
+        var round = 0
         while (true) {
             val net = home()
-            if (net == null) { delay(2000); continue }
-            try {
-                withContext(Dispatchers.IO) {
-                    val my = ctx?.getSystemService(ConnectivityManager::class.java)?.getLinkProperties(net)?.linkAddresses?.map { it.address }?.firstOrNull { it is Inet4Address }
-                    val job = currentCoroutineContext()[Job]
+            if (net == null) { if (round++ == 0) Graph.engine.trace("поиск телевизоров: нет Wi-Fi"); delay(2000); continue }
+            val my = ctx?.getSystemService(ConnectivityManager::class.java)?.getLinkProperties(net)?.linkAddresses?.map { it.address }?.firstOrNull { it is Inet4Address } as Inet4Address?
+            val job = currentCoroutineContext()[Job]
+            val stop = { job?.isActive == false }
+            // VPN без разрешённых исключений не даёт выйти мимо него — тогда как есть
+            var tied = true
+            val tie = { s: java.net.Socket -> try { net.bindSocket(s) } catch (_: java.io.IOException) { tied = false } }
+            val hits = java.util.concurrent.atomic.AtomicInteger()
+            val ssdp = async(Dispatchers.IO) {
+                try {
                     java.net.MulticastSocket(java.net.InetSocketAddress(my, 0)).use { s ->
-                        try { net.bindSocket(s) } catch (_: java.io.IOException) { }
+                        try { net.bindSocket(s) } catch (_: java.io.IOException) { tied = false }
                         if (my != null) NetworkInterface.getByInetAddress(my)?.let { s.networkInterface = it }
                         s.timeToLive = 2
-                        Dlna.search(s, 4000, { job?.isActive == false }) { host, url -> scope.launch { found(host, url) } }
+                        Dlna.search(s, 4000, stop) { host, url -> hits.incrementAndGet(); scope.launch { found(host, url) } }
                     }
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Graph.engine.trace("поиск телевизоров: ${e.javaClass.simpleName} ${e.message?.take(60)}") }
+                } catch (e: Exception) { Graph.engine.trace("поиск телевизоров: ${e.javaClass.simpleName} ${e.message?.take(60)}") }
+            }
+            delay(1200)
+            val near = java.util.concurrent.atomic.AtomicInteger()
+            if ((round == 0 || tvs.isEmpty()) && my != null) withContext(Dispatchers.IO) {
+                try { Dlna.scan(my, tie, stop = stop) { host, url -> near.incrementAndGet(); scope.launch { found(host, url) } } }
+                catch (e: Exception) { Graph.engine.trace("поиск по адресам: ${e.javaClass.simpleName} ${e.message?.take(60)}") }
+            }
+            ssdp.await()
+            if (round++ < 2) Graph.engine.trace("поиск телевизоров: на запрос ответили ${hits.get()}, по адресам — ${near.get()}, VPN: ${if (vpn) "да" else "нет"}${if (tied) "" else ", мимо него не пускает"}")
             delay(3000)
         }
     }
-    internal suspend fun found(host: InetAddress, url: String) {
-        val t = withContext(Dispatchers.IO) { try { Dlna.read(host, url, dial) } catch (e: Exception) { Graph.engine.trace("телевизор: описание — ${e.javaClass.simpleName} ${e.message?.take(60)}"); null } } ?: return
+    internal suspend fun found(host: InetAddress, url: String, known: Boolean = false) {
+        val t = withContext(Dispatchers.IO) { try { Dlna.read(host, url, dial) } catch (e: Exception) { if (!known) Graph.engine.trace("телевизор: описание — ${e.javaClass.simpleName} ${e.message?.take(60)}"); null } } ?: return
+        Graph.prefs.get("tvSeen", emptyList<String>()).let { l -> if (l.firstOrNull() != url) Graph.prefs.put("tvSeen", (listOf(url) + (l - url)).take(3)) }
         if (tvs.none { it.id == t.id }) Graph.engine.trace("телевизор найден: ${t.model}, 4K=${t.uhd}, webm=${t.webm}")
-        tvs = tvs.filter { it.id != t.id } + t
+        tvs = if (tvs.any { it.id == t.id }) tvs.map { if (it.id == t.id) t else it } else tvs + t // место в списке не меняется: под пальцем не подменить
         refresh()
     }
     fun connect(t: Dlna.Tv) {

@@ -12,6 +12,8 @@
     <!-- обновить само приложение без Google Play (data/Updates.kt) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- яркость свайпом — у всего телефона (ui/Light.kt); включает сам человек на странице Android -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
 
     <!-- «Открыть в YouTube»: приложение YouTube, если оно стоит -->
     <queries>

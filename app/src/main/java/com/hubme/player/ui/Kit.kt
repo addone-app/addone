@@ -181,6 +181,19 @@ fun <K> Segmented(options: List<Pair<K, String>>, value: K, onChange: (K) -> Uni
     }
 }
 
+/** название слева, выбор справа; не помещаются в ряд (узкий экран, длинный язык) — выбор под названием */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun ChoiceRow(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = T.body, color = hx.ink, maxLines = 1, softWrap = false, modifier = Modifier.padding(end = 12.dp))
+        content()
+    }
+}
+
 @Composable
 fun Chip(text: String, on: Boolean, onClick: () -> Unit) {
     val h = hx

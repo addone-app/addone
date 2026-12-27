@@ -622,5 +622,10 @@
 "Пока не нашёл. Включён VPN — он может закрывать телевизор: выключите его на время.": "Nothing found yet. A VPN is on and may be hiding your TV: turn it off for a while.",
 "Пока не нашёл. Включите телевизор и проверьте, что он в этой же сети Wi‑Fi, а не в гостевой.": "Nothing found yet. Turn the TV on and check that it is on this same Wi‑Fi network, not a guest one.",
 "Сеть не успевает — на телевизоре {0}p": "The network is too slow, playing at {0}p on the TV",
-"Этот телевизор играет только с обычной скоростью": "This TV only plays at normal speed"
+"Этот телевизор играет только с обычной скоростью": "This TV only plays at normal speed",
+"Готово: яркость в плеере теперь общая с телефоном": "Done. The player and your phone now share one brightness",
+"После выхода яркость вернётся к прежней. Сделать её общей с телефоном?": "Brightness goes back when you leave. Use one brightness for the whole phone?",
+"Откройте «Изменение системных настроек» в настройках телефона и разрешите aDDone": "Open \"Modify system settings\" in your phone's settings and allow aDDone",
+"Яркость свайпом — у всего телефона": "Brightness swipe changes the whole phone",
+"остаётся и после выхода из плеера": "it stays after you leave the player"
 }

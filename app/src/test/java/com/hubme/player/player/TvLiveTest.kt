@@ -23,6 +23,15 @@ class TvLiveTest {
     private val http = OkHttpClient()
     private val dial = Dlna.Dial { h, p -> Socket().apply { connect(InetSocketAddress(h, p), 4000) } }
 
+    /** TV_SCAN=1 — найти телевизоры по адресам сети, как телефон, когда общий запрос теряется */
+    @Test fun `поиск по адресам`() {
+        assumeTrue(System.getenv("TV_SCAN") != null)
+        val my = DatagramSocket().use { it.connect(InetAddress.getByName("239.255.255.250"), 9); it.localAddress as java.net.Inet4Address }
+        val dial = Dlna.Dial { h, p -> java.net.Socket().apply { connect(java.net.InetSocketAddress(h, p), 2000) } }
+        repeat(3) { val t0 = System.nanoTime(); val got = ArrayList<String>()
+            Dlna.scan(my, { }) { h, u -> Dlna.read(h, u, dial)?.let { got += "${it.name} · ${it.model} через ${(System.nanoTime() - t0) / 1_000_000} мс" } }
+            println("$got, всего ${(System.nanoTime() - t0) / 1_000_000} мс") }
+    }
     @Test fun real() {
         val info = System.getenv("TV_INFO"); assumeTrue(info != null)
         val row = System.getenv("TV_ROW") ?: "315+251"

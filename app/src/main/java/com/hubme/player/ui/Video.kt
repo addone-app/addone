@@ -500,16 +500,17 @@ fun PlayerBox(modifier: Modifier = Modifier, mode: PMode = PMode.Full, onCollaps
                         val kind = if (fx < 0.4f) 1 else if (fx > 0.6f) 2 else 0
                         var dy = 0f
                         val slop = awaitVerticalTouchSlopOrCancellation(down.id) { ch, over -> ch.consume(); dy = over } ?: return@awaitEachGesture
-                        val from = if (kind == 1) brightnessOf(act) else if (kind == 2) volumeOf(audio) else 0f
+                        val from = if (kind == 1) Light.now(act) else if (kind == 2) volumeOf(audio) else 0f
                         val span = size.height * 0.75f
                         val ok = verticalDrag(slop.id) { ch ->
                             dy += ch.positionChange().y; ch.consume()
                             if (kind != 0) {
                                 val v = (from - dy / span).coerceIn(0f, 1f)
-                                if (kind == 1) setBrightness(act, v) else setVolume(audio, v)
+                                if (kind == 1) Light.drag(act, v) else setVolume(audio, v)
                                 level = kind to v
                             }
                         }
+                        level?.let { (k, v) -> if (k == 1) Light.done(act, v) }
                         level = null
                         if (kind == 0 && ok && dy > 120) Ui.fullscreen = false
                     }
@@ -673,15 +674,6 @@ fun android.content.Context.findActivity(): android.app.Activity? {
     while (c is android.content.ContextWrapper) { if (c is android.app.Activity) return c; c = c.baseContext }
     return null
 }
-private fun brightnessOf(a: android.app.Activity?): Float {
-    val w = a?.window?.attributes?.screenBrightness ?: -1f
-    if (w >= 0f) return w
-    return try { android.provider.Settings.System.getInt(a?.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f } catch (_: Exception) { .5f }
-}
-private fun setBrightness(a: android.app.Activity?, v: Float) {
-    val win = a?.window ?: return
-    win.attributes = win.attributes.apply { screenBrightness = v.coerceIn(0.01f, 1f) }
-}
 private fun volumeOf(am: android.media.AudioManager?): Float {
     am ?: return 0f
     val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -695,6 +687,7 @@ private fun setVolume(am: android.media.AudioManager?, v: Float) {
 
 private fun hintOnce(key: String, text: String) {
     if (Graph.prefs.get(key, false)) return
+    if (Graph.engine.state.value.noteAct != null) return // на экране вопрос с кнопкой — подсказка подождёт до следующего раза
     Graph.prefs.put(key, true)
     Graph.engine.flash(text, 5000)
 }

@@ -64,6 +64,18 @@ class DlnaTest {
             assertEquals(701, runCatching { Dlna.call(lo, Dlna.Srv(s.type, p, "/c"), "Play", dial) }.exceptionOrNull().let { (it as Dlna.Refused).code })
         }
     }
+    @Test fun `телевизор находится и без общего запроса — по адресам сети`() {
+        // «сеть» 127.0.0.x: телевизор на .7, на остальных адресах никого
+        ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { s ->
+            val got = java.util.concurrent.CopyOnWriteArrayList<String>(); var bound = 0
+            val t0 = System.nanoTime()
+            Dlna.scan(InetAddress.getByName("127.0.0.9") as java.net.Inet4Address, { bound++ }, listOf(s.localPort to "/dmr")) { h, u -> got += "${h.hostAddress} $u" }
+            assertEquals(listOf("127.0.0.1 http://127.0.0.1:${s.localPort}/dmr"), got.toList()); assertEquals("свой адрес не спрашиваем", 253, bound)
+            assertTrue("дольше ${(System.nanoTime() - t0) / 1_000_000} мс", System.nanoTime() - t0 < 6_000_000_000L)
+        }
+        var n = 0; Dlna.scan(InetAddress.getByName("127.0.0.9") as java.net.Inet4Address, { n++ }, stop = { n >= 64 }) { _, _ -> }
+        assertTrue("остановились не сразу: $n", n <= 64 * 3)
+    }
     @Test fun `время телевизора`() {
         assertEquals(62_345L, Dlna.ms("0:01:02.345")); assertEquals(3_600_000L, Dlna.ms("1:00:00")); assertNull(Dlna.ms("NOT_IMPLEMENTED")); assertNull(Dlna.ms(null))
         assertEquals("1:02:03", Dlna.clock(3_723_900)); assertEquals("0:00:00", Dlna.clock(0))

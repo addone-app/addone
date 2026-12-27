@@ -122,6 +122,8 @@ class MainActivity : ComponentActivity() {
         if (Graph.account.loggedIn != wasLoggedIn) { wasLoggedIn = Graph.account.loggedIn; Graph.repo.onLoginChanged() }
     }
 
+    // вернулись из настроек Android: разрешение на яркость могли дать. Не onStart: в «картинке в картинке» его не бывает
+    override fun onResume() { super.onResume(); Light.refresh(this) }
     override fun onStop() {
         Graph.repo.taste.flush()
         super.onStop()
@@ -250,8 +252,8 @@ class MainActivity : ComponentActivity() {
             c.show(WindowInsetsCompat.Type.systemBars())
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             autoFull = false
-            // яркость, заданная жестом во весь экран, — только на время полного экрана; замок — тоже
-            window.attributes = window.attributes.apply { screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+            // яркость окна, заданная жестом, и замок — только на время полного экрана
+            Light.leave(this)
             Ui.locked = false
         }
     }

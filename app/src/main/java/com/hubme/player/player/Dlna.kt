@@ -6,6 +6,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 
@@ -43,6 +44,47 @@ object Dlna {
             if (seen.add("${p.address.hostAddress} $u")) found(p.address, u)
         }
     }
+    /**
+     * Второй способ найти телевизор — по адресам своей сети: общий запрос (SSDP) Wi-Fi теряет, а часть роутеров не пропускает
+     * совсем (2026-12-27: с телефона не нашёлся, на прямое обращение отвечает всегда). Стучимся туда, где
+     * проигрыватели живут у производителей; описание потом читает и проверяет read.
+     */
+    fun scan(my: Inet4Address, bind: (Socket) -> Unit, ports: List<Pair<Int, String>> = PORTS, stop: () -> Boolean = { false }, found: (InetAddress, String) -> Unit) {
+        val a = my.address
+        (1..254).filter { it != (a[3].toInt() and 0xff) }.chunked(64).forEach { part ->
+            if (stop()) return
+            java.nio.channels.Selector.open().use { sel ->
+                val all = ArrayList<java.nio.channels.SocketChannel>()
+                try {
+                    for (n in part) for ((port, path) in ports) try {
+                        val host = InetAddress.getByAddress(byteArrayOf(a[0], a[1], a[2], n.toByte()))
+                        val c = java.nio.channels.SocketChannel.open().also { all += it }
+                        c.configureBlocking(false)
+                        bind(c.socket())
+                        if (c.connect(InetSocketAddress(host, port))) found(host, "http://${host.hostAddress}:$port$path")
+                        else c.register(sel, java.nio.channels.SelectionKey.OP_CONNECT, host to "http://${host.hostAddress}:$port$path")
+                    } catch (_: IOException) { }
+                    val t0 = System.nanoTime()
+                    while (sel.keys().any { it.isValid } && !stop()) {
+                        val left = 600 - (System.nanoTime() - t0) / 1_000_000
+                        if (left <= 0) break
+                        sel.select(left)
+                        for (k in sel.selectedKeys()) {
+                            val ok = try { (k.channel() as java.nio.channels.SocketChannel).finishConnect() } catch (_: IOException) { false }
+                            @Suppress("UNCHECKED_CAST") val x = k.attachment() as Pair<InetAddress, String>
+                            k.cancel()
+                            if (ok) found(x.first, x.second)
+                        }
+                        sel.selectedKeys().clear()
+                        sel.selectNow()
+                    }
+                } finally { all.forEach { try { it.close() } catch (_: IOException) { } } }
+            }
+        }
+    }
+    /** Samsung, Sony, Panasonic; у LG порт каждый раз другой — его находит только общий запрос */
+    private val PORTS = listOf(9197 to "/dmr", 52323 to "/dmr.xml", 55000 to "/dmr/ddd.xml")
+
     internal fun location(reply: String): String? = if (!reply.startsWith("HTTP/1.1 200")) null else reply.lines().firstOrNull { it.startsWith("location:", true) }?.substringAfter(':')?.trim()
 
     /** описание → телевизор; null — не телевизор (колонка, роутер) или адрес чужой */

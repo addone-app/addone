@@ -631,13 +631,11 @@ private fun SettingsBlock() {
     val scope = rememberCoroutineScope()
     var updating by remember { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().card(h).padding(vertical = 6.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Язык"), style = T.body, color = h.ink, modifier = Modifier.weight(1f))
+        ChoiceRow(tr("Язык")) {
             val ctx = androidx.compose.ui.platform.LocalContext.current
             Segmented(listOf("" to tr("Системный")) + com.hubme.player.data.Lang.ALL, com.hubme.player.data.Lang.choice, { com.hubme.player.data.Lang.pick(ctx, it) })
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Тема"), style = T.body, color = h.ink, modifier = Modifier.weight(1f))
+        ChoiceRow(tr("Тема")) {
             Segmented(listOf("dark" to tr("Тёмная"), "light" to tr("Светлая"), "system" to tr("Системная")), Ui.theme, { Ui.chooseTheme(it) })
         }
         // реклама, которую автор вставил в сам ролик: выключено, пока не включите
@@ -657,6 +655,15 @@ private fun SettingsBlock() {
                 Text(tr("досмотренное видно на всех устройствах и уходит из рекомендаций"), style = T.meta, color = h.faint)
             }
             androidx.compose.material3.Switch(checked = ytHist, onCheckedChange = { ytHist = it; Graph.prefs.put("ytHistory", it) },
+                colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
+        }
+        val act = androidx.activity.compose.LocalActivity.current
+        Row(Modifier.fillMaxWidth().clickable { act?.let(Light::toggle) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(tr("Яркость свайпом — у всего телефона"), style = T.body, color = h.ink)
+                Text(tr("остаётся и после выхода из плеера"), style = T.meta, color = h.faint)
+            }
+            androidx.compose.material3.Switch(checked = Light.common, onCheckedChange = { act?.let(Light::toggle) },
                 colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
         }
         var hidden by remember { mutableStateOf(Graph.repo.taste.blockedChannels) }
