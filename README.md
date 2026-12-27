@@ -2,21 +2,27 @@
 
 # aDDone
 
-A video player for Android that plays YouTube videos without ads. Free, open source, no account needed.
+YouTube without ads on Android: no ads before a video, no ads in the middle. Free, open source, no account needed.
 
 **[Download the APK](https://github.com/addone-app/addone/releases/latest)** · Android 12 or newer, 64-bit phones · [По-русски](#youtube-без-рекламы-на-android)
+
+## Why aDDone
+
+- **Recovers faster when YouTube changes.** The part that opens videos (yt-dlp) updates on its own, so a fix doesn't have to wait for a new version of the app.
+- **A feed without an account.** Recommendations are built on your phone from what you watch. No Shorts in it.
+- **Replies, not only new videos.** With an account, you're notified when someone answers your comment, and the video opens right at that reply. Quiet hours and a once-a-day digest are there too.
+- **Made for foldables.** Set the phone down half-folded: video stays on top, controls move below.
+- **Small things that add up:** Chromecast, sleep timer, even volume, a graph of the most replayed parts, screen lock against stray touches.
 
 ## What it does
 
 - **No ads** before or in the middle of a video. Sponsor segments inside a video can be skipped too: it's a switch, off by default.
 - **Background play.** Turn the screen off and keep listening, with controls on the lock screen and headphones.
 - **Up to 4K**, with quality that adapts to your connection.
-- **Picture-in-picture**, double-tap seek, hold for 2× speed, sleep timer, chapters, subtitles, audio tracks.
+- **Picture-in-picture**, double-tap seek, hold for 2× speed, chapters, subtitles, audio tracks.
 - **Downloads** for watching offline.
-- **Notifications** about new videos and replies to your comments, with quiet hours and a once-a-day digest. A reply opens right at that comment.
 - **Chromecast** up to 1080p.
-- **Your own feed** built on the phone from what you watch. Sign in only if you want your subscriptions, likes and comments.
-- **Foldables:** set the phone down half-folded, video stays on top and controls move below.
+- **Your account, if you want it:** subscriptions, likes, comments, Watch later.
 - English and Russian, dark and light themes.
 
 <p align="center"><img src="docs/img/menu.jpg" alt="Settings menu opens where you tap" width="49%"> <img src="docs/img/fold.jpg" alt="Half-folded phone: video on top, controls below" width="49%"></p>
@@ -74,21 +80,27 @@ aDDone is an independent project. It is not affiliated with YouTube or Google.
 
 ## YouTube без рекламы на Android
 
-aDDone — плеер, который показывает ролики YouTube без рекламы. Бесплатный, с открытым кодом, аккаунт не нужен. Приложение полностью на русском.
+aDDone показывает ролики YouTube без рекламы: ни перед роликом, ни посреди него. Бесплатный плеер с открытым кодом, аккаунт не нужен. Приложение полностью на русском.
 
 **[Скачать APK](https://github.com/addone-app/addone/releases/latest)** · Android 12 или новее, 64-битный телефон
+
+### Почему aDDone
+
+- **Быстрее чинится, когда YouTube меняется.** Часть, которая открывает ролики (yt-dlp), обновляется сама, и исправление не ждёт новой версии приложения.
+- **Лента без аккаунта.** Рекомендации собираются на телефоне из того, что вы смотрите. Shorts в ней нет.
+- **Ответы, а не только новые ролики.** Со входом придёт уведомление, когда ответят на ваш комментарий, и ролик откроется сразу на этом ответе. Есть тихие часы и сводка раз в день.
+- **Складные телефоны.** Поставьте телефон полусложенным: видео останется сверху, кнопки перейдут вниз.
+- **Полезные мелочи:** Chromecast, таймер сна, ровная громкость, график самых пересматриваемых мест, блокировка экрана от случайных нажатий.
 
 ### Что умеет
 
 - **Без рекламы** перед роликом и посреди него. Рекламу, которую автор вставил в сам ролик, тоже можно пропускать: это переключатель, сначала он выключен.
 - **Звук в фоне.** Погасите экран и слушайте дальше, управление — на экране блокировки и в наушниках.
 - **До 4K**, качество подстраивается под вашу сеть.
-- **Картинка в картинке**, перемотка двойным касанием, скорость 2× удержанием, таймер сна, главы, субтитры, выбор языка звука.
+- **Картинка в картинке**, перемотка двойным касанием, скорость 2× удержанием, главы, субтитры, выбор языка звука.
 - **Загрузки**, чтобы смотреть без интернета.
-- **Уведомления** о новых роликах и ответах на ваши комментарии, с тихими часами и сводкой раз в день. Ответ открывается сразу на нужном комментарии.
 - **Chromecast** до 1080p.
-- **Своя лента**: собирается на телефоне из того, что вы смотрите. Входить нужно, только если хотите видеть свои подписки, лайки и комментарии.
-- **Складные телефоны:** поставьте телефон полусложенным, видео останется сверху, кнопки перейдут вниз.
+- **Аккаунт по желанию:** подписки, лайки, комментарии, «Смотреть позже».
 - Тёмная и светлая темы.
 
 ### Как установить
