@@ -2,7 +2,7 @@
 
 # aDDone
 
-YouTube without ads on Android: no ads before a video, no ads in the middle. Free, open source, no account needed.
+Ad-free YouTube player for Android. YouTube without ads: no ads before a video, no ads in the middle. Free, open source, no account needed.
 
 **[Download the APK](https://github.com/addone-app/addone/releases/latest)** · Android 12 or newer, 64-bit phones · [По-русски](#youtube-без-рекламы-на-android)
 
