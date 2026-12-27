@@ -196,9 +196,11 @@ private fun CommentItem(cm: Comment, logged: Boolean, reply: Boolean = false) {
     val h = hx
     var more by remember(cm.id) { mutableStateOf(false) }
     val repliesOpen = Graph.repo.comments.collectAsState().value?.replies?.get(cm.id)?.open == true
-    Row(Modifier.fillMaxWidth().animateContentSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
+    // тот, из-за которого пришло уведомление, — на подложке
+    Row(Modifier.fillMaxWidth().then(if (cm.linked) Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(12.dp)).background(h.accent.copy(alpha = .12f)) else Modifier).animateContentSize().padding(horizontal = if (cm.linked) 10.dp else 16.dp, vertical = 10.dp)) {
         Box(Modifier.clip(CircleShape).clickable(enabled = cm.authorId != null) { Ui.channel(cm.authorId) }) { Avatar(cm.avatar, cm.author, if (reply) 26.dp else 32.dp) }
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            if (cm.linked) Text(tr("Из уведомления"), style = T.small, color = h.link, modifier = Modifier.padding(bottom = 2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (cm.pinned) { Icon(Lucide.Pin, null, Modifier.size(12.dp), tint = h.faint); Spacer(Modifier.width(4.dp)) }
                 Text(

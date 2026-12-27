@@ -97,7 +97,7 @@ fun UpdateRow() {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text("aDDone ${BuildConfig.VERSION_NAME}", style = T.body, color = h.ink)
-            Text(tr("новую версию проверяет сам раз в сутки"), style = T.meta, color = h.faint)
+            Text(tr("новую версию проверяет сам"), style = T.meta, color = h.faint)
         }
         Btn(tr("Проверить"), {
             scope.launch {

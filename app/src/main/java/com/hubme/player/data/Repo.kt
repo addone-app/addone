@@ -384,12 +384,95 @@ class Repo(private val api: InnerTube, private val ytdlp: YtDlp, private val acc
     }
 
     // ── уведомления (колокольчик YouTube) ──
+    /** колокольчик: грузится ли, почему не загрузился, метка следующей порции */
+    data class Bell(val loading: Boolean = false, val err: String? = null, val next: String? = null, val login: Boolean = false, val more: Boolean = false)
     private val _notifs = MutableStateFlow<List<Notif>>(Graph.prefs.get("ntfLast", emptyList()))
     val notifs: StateFlow<List<Notif>> = _notifs.asStateFlow()
-    fun setNotifs(l: List<Notif>) { _notifs.value = l; prefs.put("ntfLast", l.take(60)) }
-    fun loadNotifs() {
-        if (!account.loggedIn) return
-        scope.launch { try { setNotifs(api.notifications()) } catch (e: Exception) { Graph.engine.trace("уведомления: ${e.message}") } }
+    private val _bell = MutableStateFlow(Bell())
+    val bell: StateFlow<Bell> = _bell.asStateFlow()
+    /** что уже видели, открыв колокольчик: число на нём — только то, чего там ещё не видели */
+    private val _bellSeen = MutableStateFlow(prefs.get<List<String>>("ntfBell", emptyList()).toSet())
+    val bellSeen: StateFlow<Set<String>> = _bellSeen.asStateFlow()
+    /** прочитанное здесь: YouTube узнаёт об этом отдельным запросом и не всегда сразу */
+    @Volatile private var ntfRead: List<String> = prefs.get("ntfRead", emptyList())
+    private var bellAt = 0L
+
+    fun setNotifs(l: List<Notif>) {
+        val done = ntfRead.toSet()
+        val x = l.map { if (!it.read && it.id in done) it.copy(read = true) else it }
+        _notifs.value = x; prefs.put("ntfLast", x.take(60))
+    }
+    /** [force] = false — не чаще раза в 10 минут (вернулись в приложение) */
+    fun loadNotifs(force: Boolean = true) {
+        if (!account.loggedIn || _bell.value.loading || _bell.value.more) return
+        if (!force && System.currentTimeMillis() - bellAt < 10 * 60_000L) return
+        _bell.update { it.copy(loading = true, err = null) }
+        scope.launch {
+            try {
+                val (l, next) = api.notifications()
+                if (account.loggedIn) { setNotifs(l); bellAt = System.currentTimeMillis() }
+                _bell.value = Bell(next = next)
+            } catch (e: Exception) { Graph.engine.trace("уведомления: ${e.message}"); _bell.update { it.copy(loading = false, err = e.message ?: tr("Не загрузилось"), login = e is YtLogin) } }
+        }
+    }
+    fun moreNotifs() {
+        val tok = _bell.value.next ?: return
+        if (_bell.value.loading || _bell.value.more) return
+        _bell.update { it.copy(more = true) }
+        scope.launch {
+            try {
+                val (l, next) = api.notifications(tok)
+                val was = _notifs.value
+                setNotifs((was + l).distinctBy { it.id })
+                // дальше — только если пришло новое, и не глубже пары сотен: старее в колокольчике не ищут
+                _bell.value = Bell(next = next.takeIf { _notifs.value.size in (was.size + 1)..200 })
+            } catch (e: Exception) { Graph.engine.trace("уведомления, дальше: ${e.message}"); _bell.value = Bell() }
+        }
+    }
+    /** колокольчик открыли: новых больше нет, и телефон об этих уже не напомнит */
+    fun seenNotifs(extra: String? = null) {
+        val ids = _notifs.value.map { it.id } + listOfNotNull(extra)
+        if (ids.all { it in _bellSeen.value }) return
+        val x = (_bellSeen.value.toList() + ids).distinct().takeLast(400)
+        _bellSeen.value = x.toSet(); prefs.put("ntfBell", x)
+        NotifCenter.remember(ids)
+    }
+    private fun markRead(ids: Collection<String>) {
+        ntfRead = (ntfRead + ids).distinct().takeLast(400); prefs.put("ntfRead", ntfRead)
+        setNotifs(_notifs.value)
+    }
+    fun readNotif(n: Notif) {
+        NotifCenter.cancel(Graph.app, n.id)
+        if (n.read) return
+        markRead(listOf(n.id))
+        val m = n.click ?: return
+        scope.launch { try { api.notifInteraction(m) } catch (e: Exception) { Graph.engine.trace("уведомления, прочитано: ${e.message}") } }
+    }
+    /** «Прочитать все» — точки гаснут здесь; десятки запросов YouTube разом не шлём */
+    fun readAllNotifs() = markRead(_notifs.value.filter { !it.read }.map { it.id })
+    fun hideNotif(n: Notif) {
+        val m = n.hide ?: return
+        val was = _notifs.value
+        setNotifs(was.filter { it.id != n.id }); NotifCenter.cancel(Graph.app, n.id)
+        scope.launch {
+            try { api.notifInteraction(m) }
+            catch (e: Exception) { if (_notifs.value.none { it.id == n.id }) setNotifs((_notifs.value + n).sortedByDescending { it.at }); Graph.engine.flash(e.message ?: tr("Не вышло")) }
+        }
+    }
+    fun muteNotif(n: Notif) {
+        val m = n.mute ?: return
+        scope.launch {
+            try { api.notifMute(m); Graph.engine.flash(if (n.channel != null) tr("«{0}» больше не присылает уведомления", n.channel) else tr("Канал больше не присылает уведомления")) }
+            catch (e: Exception) { Graph.engine.flash(e.message ?: tr("Не вышло")) }
+        }
+    }
+    /** «Смотреть позже» из шторки: без экрана, ошибка — тому, кто звал */
+    suspend fun laterFromShade(ntf: String, id: String) {
+        if (!account.loggedIn) throw YtError(tr("Войдите в аккаунт YouTube — в «Библиотеке»"))
+        api.watchLater(id, true)
+        _vstate.update { it + (id to (it[id] ?: VState()).copy(later = true)) }
+        _feeds.update { it - FeedKey.Later }
+        markRead(listOf(ntf))
     }
 
     // ── «Не интересует» ──
@@ -615,6 +698,8 @@ class Repo(private val api: InnerTube, private val ytdlp: YtDlp, private val acc
     /** вернулись в приложение: «Рекомендации» старше 5 мин — свежие (досмотренное на других устройствах уходит) */
     fun onForeground() {
         if (account.loggedIn && (account.state.value.info == null || System.currentTimeMillis() - acctAt > 6 * 3600_000L)) refreshAccount()
+        Updates.peek()
+        loadNotifs(force = false) // число на колокольчике — свежее, а не часовой давности
         val f = _feeds.value[FeedKey.Rec] ?: return
         if (!f.loading && System.currentTimeMillis() - f.at > REC_TTL) loadFeed(FeedKey.Rec, force = true)
     }
@@ -651,9 +736,17 @@ class Repo(private val api: InnerTube, private val ytdlp: YtDlp, private val acc
 
     // ── страница ролика ──
     private val pages = LinkedHashMap<String, Pair<Long, VideoPage>>()
+    /** пришли из ответа на комментарий: ролик → метка этого ответа */
+    private var linked: Pair<String, String>? = null
+    fun linkComment(id: String, mark: String) {
+        linked = id to mark; pages.remove(id)
+        if (_page.value?.id != id) return // ролик ещё не открыт: страница загрузится уже с меткой
+        _comments.value = null
+        scope.launch { try { val p = pageFor(id); if (_page.value?.id == id) { _page.value = p; loadComments(force = true) } } catch (_: Exception) { } }
+    }
     suspend fun pageFor(id: String): VideoPage {
         pages[id]?.let { if (System.currentTimeMillis() - it.first < FEED_TTL) return it.second }
-        val p = api.next(id)
+        val p = api.next(id, mark = linked?.takeIf { it.first == id }?.second)
         pages.remove(id); pages[id] = System.currentTimeMillis() to p
         while (pages.size > 40) pages.remove(pages.keys.first())
         return p
@@ -675,6 +768,7 @@ class Repo(private val api: InnerTube, private val ytdlp: YtDlp, private val acc
     }
 
     fun onVideo(t: Track) {
+        linked?.let { if (it.first != t.id) { linked = null; pages.remove(it.first) } }
         loadExtras(t.id)
         if (_page.value?.id == t.id) return
         _page.value = null
@@ -696,14 +790,17 @@ class Repo(private val api: InnerTube, private val ytdlp: YtDlp, private val acc
         val p = _page.value ?: return
         val c = _comments.value
         if (!force && c != null && c.videoId == p.id && c.sort == sort && (c.items.isNotEmpty() || c.loading)) return
-        val token = if (sort > 0) p.sortTokens.getOrNull(sort)?.second else p.sortTokens.getOrNull(0)?.second ?: p.commentsToken
+        // пришли к своему ответу: он первый только по метке самой страницы, у «Популярных» — обычный порядок
+        val own = p.commentsToken.takeIf { linked?.first == p.id }
+        val token = if (sort > 0) p.sortTokens.getOrNull(sort)?.second else own ?: p.sortTokens.getOrNull(0)?.second ?: p.commentsToken
         commentsJob?.cancel()
         _comments.value = CommentsState(p.id, sort = sort)
         commentsJob = scope.launch {
             try {
                 if (token == null) throw YtError(tr("У ролика закрыты комментарии"))
                 val r = api.comments(token)
-                _comments.value = CommentsState(p.id, r.items, r.next, loading = false, sort = sort, createParams = r.createParams)
+                val hit = r.linkedReplies.mapValues { (cid, x) -> Replies(items = listOf(x), next = r.items.firstOrNull { it.id == cid }?.repliesToken, loading = false, open = true) }
+                _comments.value = CommentsState(p.id, r.items, r.next, loading = false, sort = sort, createParams = r.createParams, replies = hit)
             } catch (e: Exception) {
                 val alt = if (e is YtError && e.message == tr("У ролика закрыты комментарии")) null else try { ytdlp.comments(p.id) } catch (_: Exception) { null }
                 _comments.value = if (alt != null) CommentsState(p.id, alt, null, loading = false, sort = sort)
@@ -743,7 +840,7 @@ class Repo(private val api: InnerTube, private val ytdlp: YtDlp, private val acc
             _comments.update { cur ->
                 if (cur?.videoId != vid) cur else {
                     val old = cur.replies[cid]
-                    cur.copy(replies = cur.replies + (cid to Replies(items = (if (append) old?.items.orEmpty() else emptyList()) + p.items, next = p.next, loading = false)))
+                    cur.copy(replies = cur.replies + (cid to Replies(items = ((if (append) old?.items.orEmpty() else emptyList()) + p.items).distinctBy { it.id }, next = p.next, loading = false)))
                 }
             }
         } catch (_: Exception) { _comments.update { cur -> cur?.copy(replies = cur.replies + (cid to (cur.replies[cid] ?: Replies()).copy(loading = false, next = null))) } }
@@ -915,7 +1012,10 @@ class Repo(private val api: InnerTube, private val ytdlp: YtDlp, private val acc
         if (!keepCache) {
             // просмотренное до входа остаётся на телефоне; колокольчик прежнего аккаунта — забыть
             settle(Graph.engine.state.value.watched.keys, Graph.engine.positionsSnapshot())
-            setNotifs(emptyList()); prefs.put("ntfPending", emptyList<Notif>()); prefs.put("ntfSeen", emptyList<String>())
+            NotifCenter.clearShade(Graph.app); ntfRead = emptyList(); _bellSeen.value = emptySet(); _bell.value = Bell(); bellAt = 0L
+            setNotifs(emptyList())
+            prefs.put("ntfPending", emptyList<Notif>())
+            for (k in listOf("ntfSeen", "ntfBell", "ntfRead")) prefs.put(k, emptyList<String>())
         }
         _feeds.value = emptyMap()
         _vstate.value = emptyMap()

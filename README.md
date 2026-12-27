@@ -13,6 +13,7 @@ A video player for Android that plays YouTube videos without ads. Free, open sou
 - **Up to 4K**, with quality that adapts to your connection.
 - **Picture-in-picture**, double-tap seek, hold for 2× speed, sleep timer, chapters, subtitles, audio tracks.
 - **Downloads** for watching offline.
+- **Notifications** about new videos and replies to your comments, with quiet hours and a once-a-day digest. A reply opens right at that comment.
 - **Chromecast** up to 1080p.
 - **Your own feed** built on the phone from what you watch. Sign in only if you want your subscriptions, likes and comments.
 - **Foldables:** set the phone down half-folded, video stays on top and controls move below.
@@ -26,7 +27,7 @@ A video player for Android that plays YouTube videos without ads. Free, open sou
 2. Open it. Android will ask to allow installs from your browser or file manager, so allow it once.
 3. Google Play Protect may offer to scan the app. That's normal for apps outside the store.
 
-New versions arrive inside the app: it checks once a day and updates when you tap **Update**.
+New versions arrive inside the app: it checks when you open it and once a day, and updates when you tap **Update**.
 
 To check that an APK is ours, compare its signing certificate (`apksigner verify --print-certs`):
 

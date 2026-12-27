@@ -70,6 +70,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -179,6 +180,15 @@ fun WatchScreen(player: PlayerSlot) {
                             if (open) {
                                 val list = rememberLazyListState()
                                 val cv = rememberComments(list)
+                                // крутим, когда комментарии уже пришли: пока там заглушка, доехать до них нельзя
+                                val ready = cv?.cs?.let { !it.loading } == true
+                                LaunchedEffect(ready, Ui.toComments) {
+                                    if (!ready || !Ui.toComments) return@LaunchedEffect
+                                    val own = cv?.cs?.let { c -> c.items.any { it.linked } || c.replies.values.any { r -> r.items.any { it.linked } } } == true
+                                    withFrameNanos { }
+                                    // свой ответ — сразу под видео, иначе заголовок; признак снимаем в конце: он же ключ, и прокрутка отменила бы сама себя
+                                    try { list.animateScrollToItem(if (own) (if (cv?.logged == true) 3 else 2) else 1) } finally { Ui.toComments = false }
+                                }
                                 LazyColumn(Modifier.weight(1f).fillMaxWidth().imePadding().away(k, travel), state = list) {
                                     item(key = "info") { VideoInfo() }
                                     if (cv != null) commentsInline(cv)

@@ -353,6 +353,7 @@ fun parseComments(root: JsonElement): CommentPage {
     val out = mutableListOf<Comment>()
     var next: String? = null
     var create: String? = null
+    val hit = HashMap<String, Comment>()
     fun fromVm(cvm: JsonElement?, thread: JsonElement?): Comment? {
         val key = cvm.o("commentKey").s ?: return null
         val e = ents[key] ?: return null
@@ -384,6 +385,7 @@ fun parseComments(root: JsonElement): CommentPage {
             liked = liked,
             replyParams = replyParams,
             mine = author.o("isCurrentUser").b == true,
+            linked = cvm.o("linkedCommentText").text() != null,
         )
     }
     fun fromOld(c: JsonElement?, thread: JsonElement?): Comment? {
@@ -409,6 +411,8 @@ fun parseComments(root: JsonElement): CommentPage {
                 val t = o["commentThreadRenderer"]
                 val c = fromVm(t.at("commentViewModel", "commentViewModel"), t) ?: fromOld(t.at("comment", "commentRenderer"), t)
                 if (c != null) out += c
+                // ссылка вела на ответ внутри ветки — YouTube кладёт его сразу, остальные ответы — по кнопке
+                if (c != null) t.at("replies", "commentRepliesRenderer", "teaserContents").arr.firstNotNullOfOrNull { x -> fromVm(x.o("commentViewModel"), null)?.takeIf { it.linked } }?.let { hit[c.id] = it }
             }
             o["commentViewModel"] != null -> fromVm(o["commentViewModel"], null)?.let(out::add)
             o["commentRenderer"] != null -> fromOld(o["commentRenderer"], null)?.let(out::add)
@@ -417,7 +421,7 @@ fun parseComments(root: JsonElement): CommentPage {
         }
     }
     if (create == null) create = root.findFirst("createCommentParams").s
-    return CommentPage(out, next, create)
+    return CommentPage(out, next, create, hit)
 }
 
 fun parseChannel(id: String, root: JsonElement): ChannelPage {

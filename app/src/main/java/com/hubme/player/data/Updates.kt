@@ -107,7 +107,13 @@ object Updates {
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).setRequiresBatteryNotLow(true).build())
                     .setInitialDelay(24, TimeUnit.HOURS).build())
         } catch (_: Exception) { }
-        if (System.currentTimeMillis() - Graph.prefs.get("updAt", 0L) > 12 * 3_600_000L) scope.launch { check() }
+        peek()
+    }
+
+    /** открыли приложение — спросить, если с прошлого раза прошло шесть часов: иначе новая версия ждала бы до суток */
+    fun peek() {
+        if (url.isEmpty() || _state.value !is St.None) return
+        if (System.currentTimeMillis() - Graph.prefs.get("updAt", 0L) > 6 * 3_600_000L) scope.launch { check() }
     }
 
     suspend fun check(): Got {

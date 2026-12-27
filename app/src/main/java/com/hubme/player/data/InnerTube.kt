@@ -21,7 +21,9 @@ import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-class YtError(msg: String) : Exception(msg)
+open class YtError(msg: String) : Exception(msg)
+/** вход больше не действует — помогает только войти заново */
+class YtLogin(msg: String) : YtError(msg)
 
 /**
  * Запросы к YouTube — те же, что делает сайт youtube.com (InnerTube, клиент WEB): поиск, лента, подписки, страница ролика,
@@ -121,10 +123,21 @@ class InnerTube(private val account: Account) {
         }))
     }
 
-    /** колокольчик YouTube: новые ролики подписок, ответы, упоминания */
-    suspend fun notifications(): List<Notif> = off {
-        parseNotifs(post("notification/get_notification_menu", buildJsonObject { put("notificationsMenuRequestType", "NOTIFICATIONS_MENU_REQUEST_TYPE_INBOX") }, auth = true))
+    /** колокольчик YouTube: новые ролики подписок, ответы, упоминания — и метка следующей порции ([token] — она же) */
+    suspend fun notifications(token: String? = null): Pair<List<Notif>, String?> = off {
+        val r = post("notification/get_notification_menu", buildJsonObject {
+            if (token != null) put("ctoken", token) else put("notificationsMenuRequestType", "NOTIFICATIONS_MENU_REQUEST_TYPE_INBOX")
+        }, auth = true)
+        // вход устарел: YouTube отвечает «200» и пустым колокольчиком с пометкой loggedOut
+        if (r.at("responseContext", "mainAppWebResponseContext", "loggedOut").b == true) throw YtLogin(tr("YouTube не принял вход. Войдите ещё раз"))
+        // не колокольчик (вход не принят, страница согласия) — это ошибка, а не «уведомлений нет»: прежний список не стираем
+        if (r.o("actions") == null && r.o("continuationContents") == null) throw YtError(tr("YouTube не отдал уведомления"))
+        parseNotifs(r) to parseNotifsNext(r)
     }
+    /** «прочитано» и «скрыть» — запрос сайта с меткой самого уведомления */
+    suspend fun notifInteraction(mark: String) { post("notification/record_interactions", buildJsonObject { put("serializedRecordNotificationInteractionsRequest", mark) }, auth = true) }
+    /** «не присылать уведомления от канала» */
+    suspend fun notifMute(params: String) { post("notification/modify_channel_preference", buildJsonObject { put("params", params) }, auth = true) }
 
     /** записи канала (вкладка «Записи»); token — следующие */
     suspend fun posts(channelId: String, token: String? = null): Pair<List<Post>, String?> = off {
@@ -134,7 +147,8 @@ class InnerTube(private val account: Account) {
     suspend fun browse(id: String, params: String? = null, token: String? = null, auth: Boolean = account.loggedIn): Page =
         off { parsePage(post("browse", if (token != null) buildJsonObject { put("continuation", token) } else buildJsonObject { put("browseId", id); params?.let { put("params", it) } }, auth)) }
 
-    suspend fun next(id: String, auth: Boolean = account.loggedIn): VideoPage = off { parseVideoPage(id, post("next", buildJsonObject { put("videoId", id) }, auth)) }
+    /** [mark] — метка комментария (Notif.link): он придёт первым и с пометкой */
+    suspend fun next(id: String, auth: Boolean = account.loggedIn, mark: String? = null): VideoPage = off { parseVideoPage(id, post("next", buildJsonObject { put("videoId", id); mark?.let { put("params", it) } }, auth)) }
 
     /** плейлист или микс: next с playlistId отдаёт его целиком (до ~200) */
     suspend fun playlist(listId: String, videoId: String? = null): List<Track> {

@@ -117,12 +117,16 @@ data class Comment(
     val liked: Boolean = false,
     val replyParams: String? = null,
     val mine: Boolean = false,
+    /** тот самый, на который вела ссылка или уведомление */
+    val linked: Boolean = false,
 )
 
 data class CommentPage(
     val items: List<Comment>,
     val next: String?,
     val createParams: String? = null,
+    /** ветка → ответ внутри неё, на который вела ссылка */
+    val linkedReplies: Map<String, Comment> = emptyMap(),
 )
 
 /** Страница ролика (InnerTube next): то, что под видео. */

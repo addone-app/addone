@@ -93,6 +93,9 @@
             <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
         </receiver>
 
+        <!-- «Смотреть позже» прямо из уведомления -->
+        <receiver android:name=".data.NotifReceiver" android:exported="false" />
+
         <!-- «играть» на наушниках, когда система выгрузила приложение -->
         <receiver
             android:name="androidx.media3.session.MediaButtonReceiver"

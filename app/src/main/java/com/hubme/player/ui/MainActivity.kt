@@ -39,6 +39,7 @@ import com.hubme.player.player.PlaybackService
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import com.hubme.player.data.Links
 import com.hubme.player.data.tr
 
 /**
@@ -184,15 +185,23 @@ class MainActivity : ComponentActivity() {
             Graph.prefs.put("updUrl", i.getStringExtra("updates")!!); lifecycleScope.launch { com.hubme.player.data.Updates.daily(applicationContext) }
             return
         }
+        // нажали уведомление: ролик, комментарии или канал — и сразу «прочитано»
+        i?.getStringExtra("ntf")?.let { id -> Graph.repo.notifs.value.firstOrNull { it.id == id } }?.let { n ->
+            if (n.videoId != null || n.channelId != null) { if (Ui.welcome) { Ui.welcome = false; Ui.welcomeAgain = false }; Ui.openNotif(n); return }
+        }
         if (i?.getStringExtra("open") == "notifications") { Ui.go(Screen.Notifications); return }
         val text = when (i?.action) {
             Intent.ACTION_SEND -> i.getStringExtra(Intent.EXTRA_TEXT)
             Intent.ACTION_VIEW -> i.dataString
             else -> null
         } ?: return
+        // ответ на комментарий, а списка уведомлений уже нет
+        val reply = i?.getBooleanExtra("reply", false) == true
+        if (reply) i?.getStringExtra("link")?.let { m -> Links.id(text)?.let { v -> Graph.repo.linkComment(v, m) } }
         if (!Ui.openLink(text)) Graph.engine.flash(tr("Это не ссылка на YouTube"))
         // пришли со ссылкой — сразу ролик; знакомство покажем, когда откроют само приложение
         else if (Ui.welcome) { Ui.welcome = false; Ui.welcomeAgain = false }
+        if (reply) Ui.showComments()
     }
 
     // ── «картинка в картинке» ──

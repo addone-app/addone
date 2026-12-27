@@ -52,6 +52,8 @@ object Ui {
     val stack = mutableStateListOf<Screen>(Screen.Home)
     var watchOpen by mutableStateOf(false)
     var comments by mutableStateOf(false)
+    /** пришли из ответа на комментарий: на широком экране комментарии под описанием — прокрутить к ним */
+    var toComments by mutableStateOf(false)
     var fullscreen by mutableStateOf(false)
     /** экран заблокирован (во весь экран): касания не доходят до видео */
     var locked by mutableStateOf(false)
@@ -201,6 +203,14 @@ object Ui {
     }
     fun play(t: Track) { Graph.engine.add(listOf(t), "play"); openWatch() }
     fun channel(id: String?) { if (id != null) go(Screen.Channel(id)) }
+    fun showComments() { comments = true; toComments = true }
+    /** уведомление: ролик, ответ на комментарий — ролик сразу с комментариями, запись канала — канал */
+    fun openNotif(n: com.hubme.player.data.Notif) {
+        Graph.repo.readNotif(n)
+        val t = n.track()
+        if (n.reply && t != null && n.link != null) Graph.repo.linkComment(t.id, n.link)
+        if (t != null) { play(t); if (n.reply) showComments() } else channel(n.channelId)
+    }
     /** ссылка YouTube: ролик или плейлист — играть, канал — открыть его страницу; false — это не ссылка YouTube */
     fun openLink(text: String, mode: String = "play"): Boolean {
         val ch = Links.channel(text)

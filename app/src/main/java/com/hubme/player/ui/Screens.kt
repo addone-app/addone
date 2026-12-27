@@ -76,7 +76,6 @@ import com.composables.icons.lucide.History
 import com.composables.icons.lucide.LogIn
 import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Bell
 import com.composables.icons.lucide.VenetianMask
 import com.composables.icons.lucide.Mic
 import com.composables.icons.lucide.ChevronRight
@@ -99,7 +98,7 @@ import com.hubme.player.data.tr
 
 /** шапка: знак приложения, поиск, вход/аккаунт */
 @Composable
-fun TopBar(title: String? = null, back: Boolean = false, extra: (@Composable () -> Unit)? = null) {
+fun TopBar(title: String? = null, back: Boolean = false, plain: Boolean = false, extra: (@Composable () -> Unit)? = null) {
     val h = hx
     val ctx = LocalContext.current
     val acct by Graph.account.state.collectAsState()
@@ -115,14 +114,9 @@ fun TopBar(title: String? = null, back: Boolean = false, extra: (@Composable () 
         val t = title ?: if (wide) tr("Главная") else null
         if (t != null) Text(t, style = T.title.copy(fontSize = 18.sp), color = h.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (back) 4.dp else 10.dp))
         else Spacer(Modifier.weight(1f))
-        // колокольчик YouTube (со входом): точка — есть непрочитанное
-        if (acct.loggedIn) {
-            val notifs by Graph.repo.notifs.collectAsState()
-            Box {
-                IconBtn(com.composables.icons.lucide.Lucide.Bell, tr("Уведомления"), { Ui.go(Screen.Notifications) })
-                if (notifs.any { !it.read }) Box(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).size(8.dp).clip(CircleShape).background(h.accent))
-            }
-        }
+        // свои кнопки экрана вместо общих (колокольчик внутри колокольчика не нужен)
+        if (plain) { extra?.invoke(); return@Row }
+        if (acct.loggedIn) BellButton()
         IconBtn(Lucide.Search, tr("Поиск"), { Graph.repo.clearSearch(); Ui.go(Screen.Search) }) // чистое поле, а не прошлый запрос
         extra?.invoke()
         when {
@@ -690,6 +684,7 @@ private fun SettingsBlock() {
                 }
             }, kind = BtnKind.Secondary, busy = updating, small = true)
         }
+        if (Graph.account.state.collectAsState().value.loggedIn) NotifSettingsRow()
         UpdateRow()
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
@@ -920,66 +915,3 @@ private fun PostCard(p: com.hubme.player.data.Post) {
 }
 
 
-/**
- * Уведомления: колокольчик YouTube (новые ролики подписок, ответы, упоминания) и что из него показывать на телефоне —
- * все, только ответы, ничего; тихие часы и дайджест раз в день.
- */
-@Composable
-fun NotificationsScreen() {
-    val h = hx
-    val ctx = LocalContext.current
-    val list by Graph.repo.notifs.collectAsState()
-    LaunchedEffect(Unit) { Graph.repo.loadNotifs() }
-    var mode by remember { mutableStateOf(com.hubme.player.data.NotifCenter.mode) }
-    var quiet by remember { mutableStateOf(com.hubme.player.data.NotifCenter.quiet) }
-    var digest by remember { mutableStateOf(com.hubme.player.data.NotifCenter.digest) }
-    // Android 13+: разрешение на уведомления — когда их включают
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (!ok) Graph.engine.flash(tr("Без разрешения Android уведомления не покажет")) }
-    fun needPermission() {
-        if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-    }
-    LaunchedEffect(Unit) { if (mode != "off") needPermission() }
-    Column(Modifier.fillMaxSize()) {
-        TopBar(tr("Уведомления"), back = true)
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
-            item {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().card(h).padding(14.dp)) {
-                    Text(tr("На телефоне"), style = T.label, color = h.ink2)
-                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("all" to tr("Все"), "replies" to tr("Только ответы"), "off" to tr("Никаких")).forEach { (v, l) ->
-                            Chip(l, mode == v) { mode = v; com.hubme.player.data.NotifCenter.setMode(v); if (v != "off") needPermission() }
-                        }
-                    }
-                    Text(tr("Какие ролики попадают в колокольчик, решают настройки подписки на YouTube (колокольчик у канала)."), style = T.meta, color = h.faint, modifier = Modifier.padding(top = 8.dp))
-                    Row(Modifier.fillMaxWidth().padding(top = 10.dp).clickable { quiet = !quiet; com.hubme.player.data.NotifCenter.setQuiet(quiet) }, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text(tr("Тихие часы"), style = T.body, color = h.ink); Text(tr("с 23:00 до 8:00 — без звука"), style = T.meta, color = h.faint) }
-                        androidx.compose.material3.Switch(checked = quiet, onCheckedChange = { quiet = it; com.hubme.player.data.NotifCenter.setQuiet(it) },
-                            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp).clickable { digest = !digest; com.hubme.player.data.NotifCenter.setDigest(digest) }, verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text(tr("Дайджест раз в день"), style = T.body, color = h.ink); Text(tr("одно уведомление в {0}:00 вместо отдельных", com.hubme.player.data.NotifCenter.DIGEST_HOUR), style = T.meta, color = h.faint) }
-                        androidx.compose.material3.Switch(checked = digest, onCheckedChange = { digest = it; com.hubme.player.data.NotifCenter.setDigest(it) },
-                            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = h.accent, checkedThumbColor = h.onAccent, uncheckedTrackColor = h.segOn, uncheckedThumbColor = h.ink2, uncheckedBorderColor = h.line))
-                    }
-                }
-            }
-            if (list.isEmpty()) item { Empty(tr("Уведомлений нет"), tr("Здесь — что YouTube кладёт в колокольчик: новые ролики подписок, ответы на комментарии.")) }
-            items(list, key = { it.id }) { n ->
-                Row(
-                    Modifier.fillMaxWidth().clickable(enabled = n.videoId != null) { n.videoId?.let { Ui.play(com.hubme.player.data.Track(id = it, title = "")) } }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (n.read) Color.Transparent else h.accent))
-                    Box(Modifier.padding(start = 8.dp)) { Avatar(n.avatar, null, 40.dp) }
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(n.text, style = T.body.copy(fontSize = 14.sp, lineHeight = 19.sp), color = h.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        n.time?.let { Text(it, style = T.meta, color = h.faint, modifier = Modifier.padding(top = 2.dp)) }
-                    }
-                    n.thumb?.let { coil3.compose.AsyncImage(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.width(96.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) }
-                }
-            }
-        }
-    }
-}
