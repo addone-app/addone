@@ -39,7 +39,7 @@ Ad-free YouTube player for Android phones, tablets and Android TV. YouTube witho
 
 **On Android TV or Google TV,** take `aDDone-…-tv.apk` from the same page. Move it to the TV on a USB stick or with a file-sending app from the TV's store, then open it in the TV's file manager. The same file fits 32-bit phones. Samsung and LG TVs don't run Android apps: cast to them from your phone.
 
-New versions arrive inside the app: it checks when you open it and once a day, and updates when you tap **Update**.
+New versions arrive inside the app: it checks when you open it and once a day, and updates when you tap **Update**. The app closes to install. When you open it again, Home shows what's new.
 
 To check that an APK is ours, compare its signing certificate (`apksigner verify --print-certs`):
 
@@ -120,7 +120,7 @@ aDDone показывает ролики YouTube без рекламы на те
 
 **На Android TV и Google TV** берите на той же странице файл `aDDone-…-tv.apk`. Перенесите его на телевизор флешкой или приложением для передачи файлов из магазина телевизора и откройте в проводнике. Этот же файл подходит 32-битным телефонам. Телевизоры Samsung и LG приложения Android не запускают: на них ролик отправляют с телефона.
 
-Новые версии приходят в само приложение: оно проверяет их при открытии и раз в сутки, а ставит, когда вы нажмёте **«Обновить»**.
+Новые версии приходят в само приложение: оно проверяет их при открытии и раз в сутки, а ставит, когда вы нажмёте **«Обновить»**. На время установки приложение закрывается, а при следующем открытии показывает на «Главной», что нового.
 
 ### Личные данные
 

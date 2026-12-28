@@ -68,6 +68,9 @@ object Updates {
 
     private val _state = MutableStateFlow<St>(St.None)
     val state = _state.asStateFlow()
+    /** приложение обновилось: плашка на «Главной» с тем, что нового, пока её не закроют */
+    private val _fresh = MutableStateFlow<Release?>(null)
+    val fresh = _fresh.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).followSslRedirects(BuildConfig.DEBUG).build()
     private var job: Job? = null
@@ -94,12 +97,12 @@ object Updates {
 
     /** при запуске: что уже нашли раньше — показать сразу, спросить заново — раз в 12 часов */
     fun start(ctx: Context) {
+        renewed(ctx)
         if (url.isEmpty()) return
         val told = Graph.prefs.get("updTo", 0)
         if (told != 0) {
             Graph.prefs.put("updTo", 0)
             NotificationManagerCompat.from(ctx).cancel(NOTE)
-            if (told == BuildConfig.VERSION_CODE) Graph.engine.flash(tr("aDDone обновлён до {0}", BuildConfig.VERSION_NAME))
             clean(ctx)
         }
         parse(Graph.prefs.get("updBody", ""))?.takeIf { newer(it) && okUrl(it.url) }?.let { _state.value = St.Found(it) }
@@ -111,6 +114,24 @@ object Updates {
         } catch (_: Exception) { }
         peek()
     }
+
+    /** первый запуск новой версии, поставленной поверх прежней, — неважно, самим приложением или файлом */
+    private fun renewed(ctx: Context) {
+        val p = Graph.prefs; val mine = BuildConfig.VERSION_CODE; val was = p.get("verSeen", 0)
+        if (was != mine) {
+            val over = try { ctx.packageManager.getPackageInfo(ctx.packageName, 0).let { it.lastUpdateTime != it.firstInstallTime } } catch (_: Exception) { false }
+            if (upgraded(was, mine, over && p.get("updAt", 0L) != 0L)) {
+                val body = p.get("updBody", "").takeIf { parse(it)?.code == mine }.orEmpty()
+                p.put("updDone", mine); p.put("updDoneBody", body)
+                if (body.isEmpty()) p.put("updAt", 0L) // ставили файлом: что нового, спросим у GitHub
+            }
+            p.put("verSeen", mine)
+        }
+        if (p.get("updDone", 0) == mine) _fresh.value = parse(p.get("updDoneBody", "")) ?: Release(mine, BuildConfig.VERSION_NAME, "", "", 0, emptyList())
+    }
+    /** was = 0 — прежняя версия себя ещё не записывала (до 1.28) */
+    fun upgraded(was: Int, mine: Int, over: Boolean) = if (was == 0) over else was < mine
+    fun seen() { Graph.prefs.put("updDone", 0); Graph.prefs.put("updDoneBody", ""); _fresh.value = null }
 
     /** открыли приложение — спросить, если с прошлого раза прошло шесть часов: иначе новая версия ждала бы до суток */
     fun peek() {
@@ -131,6 +152,7 @@ object Updates {
         Graph.prefs.put("updAt", System.currentTimeMillis())
         val r = parse(body)?.takeIf { okUrl(it.url) }
         Graph.engine.trace("обновление: на сервере ${r?.name ?: "ничего"}, здесь ${BuildConfig.VERSION_NAME}")
+        if (r != null && _fresh.value?.let { it.code == r.code && it.notes.isEmpty() } == true) { Graph.prefs.put("updDoneBody", body); _fresh.value = r }
         if (r == null || !newer(r)) { if (_state.value is St.Found || _state.value is St.Failed) _state.value = St.None; Graph.prefs.put("updBody", ""); return Got.Latest }
         Graph.prefs.put("updBody", body)
         if (_state.value !is St.Loading && _state.value !is St.Installing) _state.value = St.Found(r)

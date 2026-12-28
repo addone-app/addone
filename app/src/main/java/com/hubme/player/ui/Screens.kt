@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -181,6 +184,7 @@ fun FeedScreen(key: FeedKey) {
     Column(Modifier.fillMaxSize()) {
         TopBar(if (key == FeedKey.Rec) null else key.label)
         if (key == FeedKey.Rec) UpdateCard(true, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+        if (key == FeedKey.Rec) UpdatedCard(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
         if (key == FeedKey.Rec && acct.incognito) {
             Empty(tr("Инкогнито"), tr("Лента не подбирается и ничего не запоминается. Ищите ролики — или выйдите из инкогнито в «Библиотеке»."), tr("Найти ролик"), { Ui.go(Screen.Search) })
             return@Column
@@ -325,7 +329,11 @@ fun LibraryScreen() {
     Column(Modifier.fillMaxSize()) {
         TopBar(tr("Библиотека"), extra = if (Tv.on) null else ({ IconBtn(Lucide.Settings, tr("Настройки"), { Ui.go(Screen.Settings) }) }))
         Box(Modifier.weight(1f)) {
-        LazyColumn(Modifier.fillMaxSize(), state = ll, contentPadding = PaddingValues(bottom = 96.dp)) {
+        // ищут по истории — поле встаёт под шапку, а список получает запас снизу: иначе клавиатура закрывает и поле, и находки
+        var finding by remember { mutableStateOf(false) }
+        val board = keyboardHeight()
+        LaunchedEffect(finding, board > 0.dp) { if (finding && board > 0.dp) ll.animateScrollToItem(3) }
+        LazyColumn(Modifier.fillMaxSize(), state = ll, contentPadding = PaddingValues(bottom = 96.dp + board)) {
             item { AccountCard(null) }
             // очередь — здесь (вкладок три), подборки — тоже
             item { LibraryEntries(acct.incognito) }
@@ -343,7 +351,7 @@ fun LibraryScreen() {
                 else -> emptyList()
             }
             val key = when (tab) { 0 -> FeedKey.History.takeIf { acct.loggedIn && hs == null }; 2 -> FeedKey.Later; 3 -> FeedKey.Liked; else -> null }
-            if (tab == 0) item { HistoryTools(acct.loggedIn && ytHist?.items?.isNotEmpty() == true) }
+            if (tab == 0) item { HistoryTools(acct.loggedIn && ytHist?.items?.isNotEmpty() == true) { finding = it } }
             val loading = when (tab) { 0 -> hs?.second?.loading ?: (acct.loggedIn && ytHist?.loading == true); 1 -> pls.loading; 2 -> feeds[FeedKey.Later]?.loading == true; else -> feeds[FeedKey.Liked]?.loading == true }
             when {
                 tab == 4 -> downloadsItems(dls)
@@ -430,9 +438,18 @@ private fun DlRow(d: com.hubme.player.player.DlInfo) {
     }
 }
 
+/** высота открытой клавиатуры — сразу конечная, без кадров её выезда; на телевизоре она поверх и списку не мешает */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun keyboardHeight(): androidx.compose.ui.unit.Dp {
+    if (Tv.on) return 0.dp
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    return with(d) { WindowInsets.imeAnimationTarget.getBottom(d).toDp() }
+}
+
 /** над историей: поиск по ней, откуда она, «Пауза» и «Очистить» */
 @Composable
-private fun HistoryTools(account: Boolean) {
+private fun HistoryTools(account: Boolean, onFocus: (Boolean) -> Unit) {
     val h = hx
     var q by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     val tv = rememberTvField()
@@ -448,7 +465,7 @@ private fun HistoryTools(account: Boolean) {
                 BasicTextField(
                     q, { q = it; if (it.isEmpty()) Graph.repo.searchHistory("") }, singleLine = true, textStyle = T.body.copy(color = h.ink), cursorBrush = SolidColor(h.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { Graph.repo.searchHistory(q); keyboard?.hide() }),
-                    modifier = Modifier.fillMaxWidth().then(tv.text()),
+                    modifier = Modifier.fillMaxWidth().then(tv.text()).onFocusChanged { onFocus(it.isFocused) },
                 )
             }
             if (q.isNotEmpty()) IconBtn(Lucide.X, tr("Очистить поиск"), { q = ""; Graph.repo.searchHistory("") }, size = 32.dp, iconSize = 15.dp)

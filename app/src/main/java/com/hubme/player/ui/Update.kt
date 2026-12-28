@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.CircleArrowUp
+import com.composables.icons.lucide.CircleCheck
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import com.hubme.player.BuildConfig
@@ -49,6 +50,24 @@ private fun rememberUpdate(): () -> Unit {
     return {
         if (ctx.packageManager.canRequestPackageInstalls()) Updates.install(ctx)
         else ask.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")))
+    }
+}
+
+/** «aDDone обновлён»: первое, что видно после обновления; висит, пока не закроют */
+@Composable
+fun UpdatedCard(modifier: Modifier = Modifier) {
+    val r = Updates.fresh.collectAsState().value ?: return
+    if (Updates.state.collectAsState().value != Updates.St.None) return // уже вышла следующая — о ней важнее
+    val h = hx
+    Column(modifier.fillMaxWidth().card(h).padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Lucide.CircleCheck, null, Modifier.size(22.dp), tint = h.link)
+            Text(tr("aDDone обновлён до {0}", BuildConfig.VERSION_NAME), style = T.h2, color = h.ink, modifier = Modifier.weight(1f).padding(start = 10.dp))
+            if (!Tv.on) IconBtn(Lucide.X, tr("Закрыть"), { Updates.seen() })
+        }
+        Column(Modifier.padding(end = 10.dp)) { r.news.take(5).forEach { Text("· $it", style = T.meta, color = h.ink2, modifier = Modifier.padding(top = 3.dp)) } }
+        // с пульта до крестика в углу далеко — на телевизоре кнопка под текстом, сразу справа от меню
+        if (Tv.on) Btn(tr("Закрыть"), { try { Tv.rail.requestFocus() } catch (_: Exception) { }; Updates.seen() }, Modifier.padding(top = 10.dp).heightIn(min = 44.dp))
     }
 }
 
@@ -79,9 +98,10 @@ fun UpdateCard(home: Boolean, modifier: Modifier = Modifier) {
                     if (x is Updates.St.Failed) Text(x.why, style = T.meta, color = h.dangerInk, modifier = Modifier.padding(top = 4.dp))
                     else r.news.take(if (home) 2 else 8).forEach { Text("· $it", style = T.meta, color = h.ink2, modifier = Modifier.padding(top = 3.dp)) }
                     if (!ctx.packageManager.canRequestPackageInstalls()) Text(tr("Android один раз спросит, можно ли aDDone ставить обновления"), style = T.meta, color = h.faint, modifier = Modifier.padding(top = 6.dp))
-                    Btn(if (x is Updates.St.Failed) tr("Повторить") else tr("Обновить"), go, Modifier.padding(top = 10.dp).heightIn(min = 44.dp), kind = BtnKind.Primary)
                 }
             }
+            // кнопка стоит и во время загрузки: карточка не прыгает, а на телевизоре выбор остаётся на ней
+            Btn(if (s is Updates.St.Failed) tr("Повторить") else tr("Обновить"), go, Modifier.padding(top = 10.dp).heightIn(min = 44.dp), kind = BtnKind.Primary, busy = s is Updates.St.Loading || s is Updates.St.Installing)
         }
     }
 }

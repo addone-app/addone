@@ -157,7 +157,8 @@ fun Btn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: 
             .clip(RoundedCornerShape(10.dp))
             .background(bg.copy(alpha = if (enabled) bg.alpha else bg.alpha * 0.5f))
             .then(if (kind == BtnKind.Secondary && !h.dark) Modifier.border(1.dp, h.line, RoundedCornerShape(10.dp)) else Modifier)
-            .clickable(enabled = enabled && !busy, role = Role.Button, interactionSource = null, indication = tvRing(10.dp), onClick = onClick)
+            // занятая кнопка нажатие пропускает, но выбор пульта держит: иначе он убегал бы на другую
+            .clickable(enabled = enabled, role = Role.Button, interactionSource = null, indication = tvRing(10.dp)) { if (!busy) onClick() }
             .padding(horizontal = if (small) 12.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

@@ -41,4 +41,11 @@ class UpdatesTest {
         for ((n, s, d) in listOf(Triple(true, false, false), Triple(false, true, false), Triple(false, false, true))) { assertTrue(!NotifCenter.due(45, n, s, d)); assertTrue(NotifCenter.due(60, n, s, d)) }
         assertTrue("часы перевели назад", NotifCenter.due(-30, true, true, true))
     }
+
+    @Test fun `плашка «обновлено» — только после обновления`() {
+        assertTrue(Updates.upgraded(28, 29, over = true))
+        assertTrue("с версии, которая себя не записывала", Updates.upgraded(0, 29, over = true))
+        assertFalse("свежая установка", Updates.upgraded(0, 29, over = false))
+        assertFalse("вернули прежнюю", Updates.upgraded(30, 29, over = true))
+    }
 }
