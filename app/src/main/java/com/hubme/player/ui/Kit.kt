@@ -342,9 +342,11 @@ fun Empty(title: String, text: String? = null, action: String? = null, onAction:
     }
 }
 
+/** знак aDDone: на жёлтой плитке, как значок приложения; с tint — один контур этим цветом */
 @Composable
-fun Mark(modifier: Modifier = Modifier, tint: Color = hx.accent) {
-    Icon(painterResource(R.drawable.hubme_mark), null, modifier, tint = tint)
+fun Mark(modifier: Modifier = Modifier, tint: Color? = null) {
+    if (tint == null) androidx.compose.foundation.Image(painterResource(R.drawable.mark_tile), null, modifier)
+    else Icon(painterResource(R.drawable.hubme_mark), null, modifier, tint = tint)
 }
 
 // ── меню у пальца ──

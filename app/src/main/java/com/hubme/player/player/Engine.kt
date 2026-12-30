@@ -127,8 +127,11 @@ data class PState(
     val recent: List<String> = emptyList(),
     /** шаг перемотки двойным касанием и кнопками, с */
     val step: Int = 10,
-    /** удерживают палец на видео — временно 2× */
+    /** удерживают палец на видео — временно 2×; [keep] — палец повели вниз: скорость останется и без него */
     val boost: Boolean = false,
+    val keep: Boolean = false,
+    /** 2× закреплены жестом до конца ролика; здесь — скорость, к которой вернёмся */
+    val rateBack: Float? = null,
     /** ровная громкость (компрессор на звуке ролика) */
     val stable: Boolean = false,
     /** качество в мобильной сети: 0 — как на Wi-Fi, иначе потолок по высоте; onCell — сейчас мобильная (платная) сеть */
@@ -139,9 +142,11 @@ data class PState(
     val subBg: Int = 0,
     /** идёт трансляция — на это устройство (Chromecast) */
     val castTo: String? = null,
+    /** включён телевизор ([Air]): queue[0] — передача, дальше — очередь человека, она ждёт */
+    val air: OnAir? = null,
 ) {
     val track: Track? get() = queue.getOrNull(cur)
-    val hasNext: Boolean get() = queue.size > 1 || (auto != AutoSource.Off && upnextList().isNotEmpty())
+    val hasNext: Boolean get() = air != null || queue.size > 1 || (auto != AutoSource.Off && upnextList().isNotEmpty())
     /** то, что уже в очереди после текущего (поставили сами) */
     val upcoming: List<Track> get() = queue.drop(1)
 
@@ -373,7 +378,7 @@ class Engine(private val ctx: Context) {
     val sessionPlayer: Player get() = (if (s.castTo != null) Cast.player?.let { c -> tvSession?.takeIf { it.wrappedPlayer === c } ?: SessionPlayer(c, this).also { tvSession = it } } else null) ?: phoneSession
 
     // выше init: watchNetwork() ставит online там же, а объявление ниже по файлу возвращало «сеть есть» (аудит 1.18)
-    @Volatile private var online = true
+    @Volatile var online = true; private set
     // тоже выше init: watchAds() запускается там же и сразу
     /** отрезки, которые вы попросили вернуть: в этом ролике больше не пропускаются */
     private val keptAds = HashSet<com.hubme.player.data.Ad>()
@@ -444,6 +449,7 @@ class Engine(private val ctx: Context) {
             override fun onAudioSessionIdChanged(audioSessionId: Int) = applyStable()
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _s.update { it.copy(playing = isPlaying) }
+                if (isPlaying && s.air != null && !between && (s.audioOnly || bgAudio)) Graph.air.picture()
                 if (!isPlaying) savePos()
             }
             override fun onPlaybackStateChanged(state: Int) {
@@ -482,7 +488,7 @@ class Engine(private val ctx: Context) {
                 _cues.value = cueGroup.cues.mapNotNull { it.text?.toString()?.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n").ifEmpty { null }
                 if (_cues.value != null && !cueSeen) { cueSeen = true; trace("субтитры пошли") }
             }
-            override fun onRenderedFirstFrame() { if (loadAt > 0) { trace("first-frame ${System.currentTimeMillis() - loadAt} мс"); loadAt = 0 } }
+            override fun onRenderedFirstFrame() { if (s.air != null && !between) Graph.air.picture(); if (loadAt > 0) { trace("first-frame ${System.currentTimeMillis() - loadAt} мс"); loadAt = 0 } }
         })
         // каждую секунду: место в ролике, досмотренное, следующий ролик заранее
         scope.launch {
@@ -495,6 +501,7 @@ class Engine(private val ctx: Context) {
                 if (s.ads.isNotEmpty()) adTick()
                 n++
                 if (n % 15 == 0) savePos(tick = true) // раз в 15 с: каждая запись — это запись на диск
+                if (s.air != null) { if (!between) Graph.air.tick(positionMs(), durationMs()); continue }
                 val st = s.stream ?: continue
                 val pos = positionMs() / 1000.0
                 val dur = durationMs().takeIf { it > 0 }?.div(1000.0) ?: continue
@@ -513,12 +520,62 @@ class Engine(private val ctx: Context) {
 
     // ── сохранение ──
     /** в инкогнито очередь на диск не пишем: после перезапуска вернётся прежняя, а не то, что смотрели тайно */
-    private fun saveQueue() { if (!Graph.account.incognito) prefs.put("queue", Saved(s.queue, s.cur)) }
+    private fun saveQueue() { if (!Graph.account.incognito) prefs.put("queue", if (s.air != null) mine() else Saved(s.queue, s.cur)) }
+
+    // ── телевизор: передачи играет тот же плеер, а выбирает их Air ──
+    /** что человек смотрел до телевизора: выключит — вернётся */
+    private var aside: Track? = null
+    private var asideRate = 1f
+    private fun mine() = Saved(listOfNotNull(aside) + s.queue.drop(1), 0)
+    private fun enterAir() {
+        if (s.air != null) return
+        savePos()
+        aside = s.track; asideRate = s.rateBack ?: s.rate
+        upJob?.cancel()
+        if (s.castTo == null) player.pause()
+        _s.update { it.copy(rate = 1f, rateBack = null) } // эфир идёт с обычной скоростью; своя вернётся после него
+    }
+    /** канал переключили: на экране он уже новый, а передача ещё готовится; прежняя пока идёт, тише */
+    fun airTune(a: OnAir) {
+        enterAir()
+        loadSeq++; loadJob?.cancel(); pendingLoad = false
+        if (s.castTo == null) player.volume = .3f
+        val t = Track(id = a.p.id, title = a.p.title, channel = a.p.by.ifEmpty { null }, duration = a.p.dur.takeIf { it > 0 }?.toDouble())
+        _s.update { it.copy(air = a, queue = listOf(t) + it.queue.drop(1), cur = 0, stream = null, busy = true, hold = false, err = null, offline = false, upnext = null) }
+        applyRepeat()
+    }
+    fun airPlay(t: Track, at: Double, a: OnAir) {
+        enterAir()
+        _s.update { it.copy(air = a, queue = listOf(t) + it.queue.drop(1), cur = 0) }
+        applyRepeat()
+        load(!s.hold, at)
+    }
+    /** показывать нечего: прежний канал не должен играть под сообщением */
+    fun airFail(why: String) {
+        loadSeq++
+        if (s.castTo == null) player.pause()
+        _s.update { it.copy(busy = false, err = why) }
+    }
+    /** ссылки передачи уже разобраны — включится сразу */
+    fun ready(id: String) = fresh(id)
+    /** в плеере ещё прежний канал */
+    private val between get() = s.air != null && s.castTo == null && player.currentMediaItem?.mediaId != s.track?.id
+    private fun leaveAir() {
+        if (s.air == null) return
+        Graph.air.stopped()
+        aside = null
+        player.volume = 1f
+        _s.update { it.copy(air = null, stream = null, rate = asideRate, rateBack = null) }
+        applyRepeat()
+    }
+    /** ролик не играет: обычный — сообщение с кнопкой, передачу телевизора сменит другая */
+    private fun oops(why: String) { if (s.air != null) Graph.air.dead(why) else _s.update { it.copy(busy = false, err = why) } }
 
     private fun positions(): MutableMap<String, Long> = prefs.get<Map<String, Long>>("pos", emptyMap()).toMutableMap()
     fun savedPos(id: String): Long? = positions()[id]
     fun savePos(done: Boolean = false, tick: Boolean = false) {
         val st = s.stream ?: return
+        if (s.air != null) return // телевизор: ни места в ролике, ни истории
         val tv = s.castTo != null
         if (st.live || (if (tv) Cast.nowId else player.currentMediaItem?.mediaId) != st.id) return
         val pos = (if (tv) Cast.lastPos else player.currentPosition) / 1000
@@ -698,13 +755,16 @@ class Engine(private val ctx: Context) {
 
     fun load(autoplay: Boolean, at: Double? = null, auto: Boolean = false) {
         val track = s.track ?: return
+        if (keepId != track.id) dropKeep()
         val seq = ++loadSeq
+        val air = s.air
         autoStarted = auto
         val same = (if (s.castTo != null) Cast.nowId else player.currentMediaItem?.mediaId) == track.id
-        val keepAt = at ?: if (same) (if (s.castTo != null) Cast.lastPos else player.currentPosition) / 1000.0 else track.start ?: savedPos(track.id)?.toDouble()
+        val keepAt = at ?: if (air != null && !same) com.hubme.player.data.AirPlan.offset(air.p, System.currentTimeMillis()) else if (same) (if (s.castTo != null) Cast.lastPos else player.currentPosition) / 1000.0 else track.start ?: savedPos(track.id)?.toDouble()
         pendingLoad = false
         // другой ролик — прежний замолкает сразу: раньше он звучал, пока готовились ссылки, а если новый не открылся — и дальше
-        if (!same && s.castTo == null && player.playWhenReady) player.pause()
+        // телевизор: прежний канал идёт, пока не готов новый, — тише и темнее, без тишины и чёрного экрана
+        if (!same && s.castTo == null && player.playWhenReady) if (air != null) player.volume = .3f else player.pause()
         if (s.err != null || errRunId != track.id) { errRun = 0; errRunId = null; errTimes.clear() }
         _s.update { it.copy(busy = true, hold = !autoplay, err = null, offline = false, stream = if (it.stream?.id == track.id) it.stream else null) }
         Graph.repo.onVideo(track)
@@ -723,9 +783,10 @@ class Engine(private val ctx: Context) {
                 loadAt = t0
                 awaitScreen()
                 if (seq != loadSeq) return@launch
+                player.volume = 1f
                 player.setMediaItem(item, startMs); player.prepare(); player.playWhenReady = !s.hold
                 dropStart(track.id); saveQueue()
-                Graph.repo.addHistory(s.track ?: track)
+                if (air == null) Graph.repo.addHistory(s.track ?: track)
                 return@launch
             }
             val st = try { resolve(track.id).also { trace("resolve ${track.id} ${System.currentTimeMillis() - t0} мс, $warm, hls=${it.hls != null}") } } catch (e: Exception) {
@@ -734,7 +795,7 @@ class Engine(private val ctx: Context) {
                 // сети нет — не ошибка: ролик откроется сам, когда она появится
                 if (!online) { pendingLoad = true; _s.update { it.copy(busy = false, offline = true, err = null) } }
                 else if (skipBroken(track, (e as? YtError)?.message)) Unit
-                else _s.update { it.copy(busy = false, err = (e as? YtError)?.message ?: tr("Ролик не открылся. Попробуйте ещё раз")) }
+                else oops((e as? YtError)?.message ?: tr("Ролик не открылся. Попробуйте ещё раз"))
                 return@launch
             }
             if (seq != loadSeq) return@launch
@@ -758,8 +819,9 @@ class Engine(private val ctx: Context) {
                 val cs = if ((st.direct.isEmpty() || Cast.webm && st.webm.isEmpty()) && !st.live && warm != "с нуля") try { resolve(track.id, force = true) } catch (_: Exception) { st } else st
                 if (seq != loadSeq || s.castTo == null) return@launch
                 if (cs !== st) _s.update { it.copy(stream = cs) }
+                if (air != null) Graph.air.picture()
                 Cast.load(cs, s.track?.title?.ifBlank { null } ?: cs.title, if (keepAt != null && keepAt > 0 && !cs.live) (keepAt * 1000).toLong() else 0L, s.lang, s.quality.toIntOrNull())
-                Graph.repo.addHistory(s.track ?: track)
+                if (air == null) Graph.repo.addHistory(s.track ?: track)
                 return@launch
             }
             // все ли списки ролика на месте у YouTube (у свежих роликов звука и части видео в HLS может не быть)
@@ -779,10 +841,10 @@ class Engine(private val ctx: Context) {
             val broken = health != null && (health.noVideo || (health.noAudio && st.audio == null))
             if (broken) trace("${st.id}: в HLS нет ${if (health!!.noVideo) "видео" else "звука"}${if (st.progressive != null) " — играю запасной файл" else ""}")
             if (broken && st.progressive == null && !(s.audioOnly && st.audio != null)) {
-                _s.update { it.copy(err = tr("YouTube ещё не подготовил этот ролик: в потоке нет {0}. Попробуйте позже", if (health!!.noVideo) tr("видео") else tr("звука"))) }
+                oops(tr("YouTube ещё не подготовил этот ролик: в потоке нет {0}. Попробуйте позже", if (health!!.noVideo) tr("видео") else tr("звука")))
                 return@launch
             }
-            val item = mediaItem(if (broken) st.copy(hls = null) else st) ?: run { _s.update { it.copy(err = tr("У ролика нет потока, который можно проиграть")) }; return@launch }
+            val item = mediaItem(if (broken) st.copy(hls = null) else st) ?: run { oops(tr("У ролика нет потока, который можно проиграть")); return@launch }
             preTracks()
             // продолжаем с сохранённого места — с начала куска потока (на 0–8 с раньше): первый кадр сразу, см. seekTo
             val at0 = if (keepAt != null && keepAt > 0 && !st.live) (keepAt * 1000).toLong() else C.TIME_UNSET
@@ -792,6 +854,7 @@ class Engine(private val ctx: Context) {
             loadAt = t0
             awaitScreen()
             if (seq != loadSeq) return@launch
+            player.volume = 1f
             if (split) {
                 // и в «только звук» так же: видео просто выключено выбором дорожек, включить его можно без перезагрузки
                 trace("${st.id}: звука в HLS нет — звук отдельным файлом")
@@ -805,8 +868,8 @@ class Engine(private val ctx: Context) {
             } else player.setMediaItem(item, startMs)
             player.prepare()
             player.playWhenReady = !s.hold // «пауза» и «играть», нажатые во время загрузки, в силе
-            if (!same && keepAt != null && keepAt > 15 && !st.live) flash(tr("С {0} — с того места, где остановились", Fmt.clock(keepAt)))
-            Graph.repo.addHistory(s.track ?: track)
+            if (air == null && !same && keepAt != null && keepAt > 15 && !st.live) flash(tr("С {0} — с того места, где остановились", Fmt.clock(keepAt)))
+            if (air == null) Graph.repo.addHistory(s.track ?: track)
         }
     }
 
@@ -834,7 +897,7 @@ class Engine(private val ctx: Context) {
         // автоматические субтитры к ролику не подключаем — их грузит startCaptions, и только когда они включены
         return MediaItem.Builder().setMediaId(st.id).setUri(uri).setMimeType(mime)
             .setMediaMetadata(
-                MediaMetadata.Builder().setTitle(title).setArtist(st.channel ?: "YouTube").setDisplayTitle(title)
+                MediaMetadata.Builder().setTitle(title).setArtist(s.air?.let { com.hubme.player.data.AirList.nameOf(it.ch) } ?: st.channel ?: "YouTube").setDisplayTitle(title)
                     .setArtworkUri(Uri.parse(thumb)).build()
             ).build()
     }
@@ -1106,7 +1169,7 @@ class Engine(private val ctx: Context) {
     }
     /** таймер сна: минуты (0 — выключить), -1 — когда ролик закончится */
     /** «в конце ролика» сильнее повтора: при повторе плеер конца ролика не сообщает, и таймер сна не срабатывал никогда */
-    private fun applyRepeat() { player.repeatMode = if (s.repeat && !s.sleepEnd) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
+    private fun applyRepeat() { player.repeatMode = if (s.repeat && !s.sleepEnd && s.air == null) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
     fun setSleep(min: Int) {
         _s.update { it.copy(sleepAt = if (min > 0) System.currentTimeMillis() + min * 60_000L else null, sleepEnd = min == -1) }
         applyRepeat()
@@ -1209,6 +1272,7 @@ class Engine(private val ctx: Context) {
      * следующий обычный ролик снова пойдёт на выбранной скорости.
      */
     private fun applyRate(boost: Boolean = false) {
+        if (keepId != s.track?.id) dropKeep()
         val want = if (boost) maxOf(2f, s.rate) else s.rate
         val r = if (s.stream?.live == true) minOf(want, 1f) else want
         if (player.playbackParameters.speed != r) player.playbackParameters = player.playbackParameters.withSpeed(r)
@@ -1217,17 +1281,38 @@ class Engine(private val ctx: Context) {
     fun setRate(r0: Float, quiet: Boolean = false) {
         // 0,25–2× с шагом 0,05
         val r = (Math.round(r0.coerceIn(0.25f, 2f) * 20) / 20f)
-        _s.update { it.copy(rate = r, boost = false) }
-        prefs.put("rate", r)
+        _s.update { it.copy(rate = r, boost = false, keep = false, rateBack = null) }
+        if (s.air == null) prefs.put("rate", r)
         applyRate()
         if (!quiet) flash(if (r != 1f && cast?.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) == false) tr("Этот телевизор играет только с обычной скоростью") else if (s.stream?.live == true && r > 1f) tr("Прямой эфир идёт на обычной скорости") else if (r == 1f) tr("Скорость обычная") else tr("Скорость {0}×", rateLabel(r)))
     }
 
-    /** держат палец на видео — 2×, отпустили — как было */
+    /** держат палец на видео — 2×, отпустили — как было; закрепили движением вниз ([keepBoost]) — остаётся до конца ролика */
     fun boost(on: Boolean) {
         if (on == s.boost) return
-        _s.update { it.copy(boost = on) }
+        if (!on && !s.keep) dropKeep() // закреплённое снимается таким же удержанием без движения вниз
+        _s.update { it.copy(boost = on, keep = false) }
         applyRate(on)
+    }
+    private var keepId: String? = null
+    /** 2× держат и ведут палец вниз — скорость остаётся без пальца. Своей настройки это не меняет. false — закреплять нечего */
+    fun keepBoost(): Boolean {
+        if (!s.boost || s.keep || s.stream?.live == true || (s.rate >= 2f && s.rateBack == null)) return false
+        if (cast?.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) == false) return false
+        keepId = s.track?.id
+        _s.update { it.copy(keep = true, rateBack = it.rateBack ?: it.rate, rate = 2f) }
+        return true
+    }
+    /** снять закреплённые 2× */
+    fun releaseRate() {
+        if (!dropKeep()) return
+        applyRate()
+        flash(if (s.rate == 1f) tr("Скорость обычная") else tr("Скорость {0}×", rateLabel(s.rate)))
+    }
+    private fun dropKeep(): Boolean {
+        val r = s.rateBack ?: return false
+        _s.update { it.copy(rate = r, rateBack = null, keep = false) }
+        return true
     }
 
     fun setStep(sec: Int) { _s.update { it.copy(step = sec) }; prefs.put("step", sec) }
@@ -1266,7 +1351,7 @@ class Engine(private val ctx: Context) {
         try {
             online = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
             cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
-                override fun onLost(n: android.net.Network) { online = false; offAt = System.currentTimeMillis(); trace("сеть: пропала"); scope.launch { showOffline() } }
+                override fun onLost(n: android.net.Network) { online = false; offAt = System.currentTimeMillis(); trace("сеть: пропала"); Graph.dropNet(); scope.launch { showOffline() } }
                 override fun onCapabilitiesChanged(n: android.net.Network, c: android.net.NetworkCapabilities) {
                     val cell = !c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
                     val ok = c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) && c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
@@ -1395,7 +1480,8 @@ class Engine(private val ctx: Context) {
      * — больше трёх обрывов за минуту — ошибка с кнопкой, а не перезагрузка по кругу.
      */
     private fun onError(e: PlaybackException) {
-        val st = s.stream ?: run { _s.update { it.copy(err = tr("Ролик не играет")) }; return }
+        if (between) return // сбился прежний канал — новый уже готовится
+        val st = s.stream ?: run { oops(tr("Ролик не играет")); return }
         val at = player.currentPosition / 1000.0
         if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { trace("эфир: догоняю"); player.seekToDefaultPosition(); player.prepare(); return }
         if (!online && netError(e)) {
@@ -1413,10 +1499,10 @@ class Engine(private val ctx: Context) {
         if (errRun >= 3) {
             val code = httpCode(e)
             trace("третий сбой подряд на ${Fmt.clock(at)} — останавливаюсь")
-            _s.update { it.copy(err = if (code == 404 || code == 410 || code == 403) tr("Ролик не играет: YouTube не отдаёт его поток (ответ {0}). Попробуйте позже", code) else if (netError(e)) tr("Ролик не играет: связь с YouTube обрывается") else tr("Ролик не играет: YouTube оборвал поток")) }
+            oops(if (code == 404 || code == 410 || code == 403) tr("Ролик не играет: YouTube не отдаёт его поток (ответ {0}). Попробуйте позже", code) else if (netError(e)) tr("Ролик не играет: связь с YouTube обрывается") else tr("Ролик не играет: YouTube оборвал поток"))
             return
         }
-        if (errTimes.size > 3) { _s.update { it.copy(err = if (netError(e)) tr("Ролик не играет: связь с YouTube обрывается") else tr("Ролик не играет: YouTube оборвал поток")) }; return }
+        if (errTimes.size > 3) { oops(if (netError(e)) tr("Ролик не играет: связь с YouTube обрывается") else tr("Ролик не играет: YouTube оборвал поток")); return }
         val gone = httpCode(e).let { it == 403 || it == 410 }
         if (gone) trace("ссылки устарели (ответ ${httpCode(e)}) — беру свежие")
         if (!gone && netError(e) && errTimes.size == 1 && fresh(st.id) && !st.live) { trace("сбой сети — продолжаю с того же места"); player.prepare(); return }
@@ -1439,14 +1525,16 @@ class Engine(private val ctx: Context) {
         val reload = pendingLoad
         pendingLoad = false
         _s.update { it.copy(offline = false) }
-        if (reload || s.stream == null) load(!s.hold && !late) else player.prepare()
+        if (s.air != null && (reload || s.stream == null)) { if (!late) Graph.air.goLive() } else if (reload || s.stream == null) load(!s.hold && !late) else player.prepare()
         if (s.upnext?.err == true) prepareUpnext(force = true)
     }
 
     private fun onEnded() {
+        if (between) return
         savePos(done = true)
-        s.stream?.takeIf { !it.live }?.let { markWatched(it.id) }
+        if (s.air == null) s.stream?.takeIf { !it.live }?.let { markWatched(it.id) }
         if (s.sleepEnd) { _s.update { it.copy(sleepEnd = false) }; applyRepeat(); flash(tr("Таймер сна: ролик закончился")); return }
+        if (s.air != null) { Graph.air.advance(); return }
         if (s.queue.size > 1) next(auto = true) else autoNext()
     }
 
@@ -1544,7 +1632,7 @@ class Engine(private val ctx: Context) {
     // в очередь не попадает, досмотренное из неё уходит; «Назад» — по роликам этого запуска ──
     private val played = ArrayDeque<Track>()
     private fun pushPlayed() {
-        val t = s.track ?: return
+        val t = (if (s.air != null) aside else s.track) ?: return
         played.removeAll { it.id == t.id }
         played.addLast(t)
         while (played.size > 50) played.removeFirst()
@@ -1555,17 +1643,19 @@ class Engine(private val ctx: Context) {
     fun playAt(i: Int) {
         if (i !in s.queue.indices) return
         if (i == 0) { load(true); return }
-        savePos(); pushPlayed()
+        savePos(); pushPlayed(); leaveAir()
         _s.update { it.copy(queue = listOf(it.queue[i]) + it.queue.drop(1).filterIndexed { j, _ -> j != i - 1 }, cur = 0) }
         saveQueue(); load(true); prepareUpnext()
     }
     fun next(auto: Boolean = false) {
+        if (s.air != null) { Graph.air.zap(1); return }
         if (s.queue.size <= 1) { autoNext(); return }
         savePos(); pushPlayed()
         _s.update { it.copy(queue = it.queue.drop(1), cur = 0) }
         saveQueue(); load(true, auto = auto); prepareUpnext()
     }
     fun prev() {
+        if (s.air != null) { Graph.air.zap(-1); return }
         // эфир — сразу к прежнему ролику (0 — это начало окна эфира); новый не открылся — в плеере ещё старый, его место не в счёт
         val here = cast != null || !stale
         if (played.isEmpty() || (here && s.stream?.live != true && positionMs() > 5000)) { if (here && s.stream?.live != true) seekTo(0); return }
@@ -1591,7 +1681,8 @@ class Engine(private val ctx: Context) {
             prepareUpnext(); return
         }
         savePos()
-        if (s.track?.id != items[0].id) pushPlayed()
+        if (s.air != null || s.track?.id != items[0].id) pushPlayed()
+        leaveAir()
         val upcoming = s.queue.drop(1).filter { q -> items.none { it.id == q.id } }
         _s.update { it.copy(queue = items + upcoming, cur = 0) }
         saveQueue()
@@ -1633,6 +1724,8 @@ class Engine(private val ctx: Context) {
     }
     /** крестик мини-плеера: остановить и закрыть (очередь тоже — как в YouTube) */
     fun close() {
+        // телевизор выключили: возвращается то, что смотрели до него
+        if (s.air != null) { stopAll(mine()); saveQueue(); prepareUpnext(); return }
         savePos(); pushPlayed()
         stopAll(Saved())
         saveQueue()
@@ -1646,6 +1739,7 @@ class Engine(private val ctx: Context) {
         prepareUpnext()
     }
     private fun stopAll(next: Saved) {
+        leaveAir()
         loadSeq++
         pendingLoad = false
         stopCaptions()
@@ -1696,6 +1790,7 @@ class Engine(private val ctx: Context) {
     fun refreshUpnext() = prepareUpnext(force = true)
 
     fun prepareUpnext(force: Boolean = false) {
+        if (s.air != null) return
         val seed = s.queue.lastOrNull()
         val src = s.auto
         if (seed == null || src == AutoSource.Off) { _s.update { it.copy(upnext = null) }; return }

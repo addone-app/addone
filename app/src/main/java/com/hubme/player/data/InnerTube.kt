@@ -160,6 +160,9 @@ class InnerTube(private val account: Account) {
         return items.ifEmpty { browse("VL$listId").items }
     }
 
+    /** готовый список YouTube для телевизора: UULF… — новые ролики автора, UULP… — популярные, PL… — плейлист; без входа */
+    suspend fun airList(id: String, hl: String): List<Track> = off { parseItems(post("browse", buildJsonObject { put("browseId", "VL$id") }, auth = false, hl = hl)) }
+
     /** номер канала по его адресу (/@имя, /c/имя) — тот же запрос, которым адреса открывает сайт */
     suspend fun channelId(url: String): String? =
         post("navigation/resolve_url", buildJsonObject { put("url", url) }, auth = false).o("endpoint").o("browseEndpoint").o("browseId").s?.takeIf { it.startsWith("UC") }

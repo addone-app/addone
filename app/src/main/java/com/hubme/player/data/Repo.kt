@@ -718,10 +718,17 @@ class Repo(private val api: InnerTube, private val ytdlp: YtDlp, private val acc
     suspend fun channelId(ref: String): String? = if (ref.startsWith("UC")) ref else try { api.channelId(ref) } catch (_: Exception) { null }
 
     fun openChannel(id: String) {
-        if (_channel.value?.id == id && _channel.value?.page != null) return
+        if (_channel.value?.id == id && _channel.value?.page?.title?.isNotBlank() == true) return
         _channel.value = ChannelState(id)
         scope.launch {
-            try { _channel.value = ChannelState(id, api.channel(id), loading = false) }
+            // связь моргнула — ждём её (до 12 с) и просим снова: запасной список приходит без имени и картинки автора
+            suspend fun again(): ChannelPage {
+                val till = System.currentTimeMillis() + 12_000
+                while (!Graph.engine.online && System.currentTimeMillis() < till) delay(250)
+                delay(700)
+                return api.channel(id)
+            }
+            try { _channel.value = ChannelState(id, try { api.channel(id) } catch (_: YtError) { again() }, loading = false) }
             catch (e: Exception) {
                 val alt = try { ytdlp.flat("https://www.youtube.com/channel/$id/videos", 60) } catch (_: Exception) { null }
                 _channel.value = if (alt != null) ChannelState(id, ChannelPage(id, alt.firstOrNull()?.channel ?: "", null, null, null, null, null, null, alt, null), loading = false)

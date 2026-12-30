@@ -299,6 +299,7 @@ private fun ScreenHost() {
                 Screen.Subs -> FeedScreen(FeedKey.Subs)
                 Screen.Queue -> QueueScreen()
                 Screen.Library -> LibraryScreen()
+                Screen.Air -> AirScreen()
                 Screen.Search -> SearchScreen()
                 is Screen.Channel -> ChannelScreen(s.id)
                 is Screen.Playlist -> PlaylistScreen(s.id, s.title)
@@ -311,10 +312,11 @@ private fun ScreenHost() {
     }
 }
 
-/** три вкладки: «Главная», «Подписки», «Библиотека»; очередь — в «Библиотеке» и под роликом */
+/** вкладки: «Главная», «Подписки», «Телевизор», «Библиотека»; очередь — в «Библиотеке» и под роликом */
 private val TABS: List<Triple<Screen, String, ImageVector>> get() = listOf(
     Triple(Screen.Home, tr("Главная"), Lucide.House),
     Triple(Screen.Subs, tr("Подписки"), Lucide.Rss),
+    Triple(Screen.Air, tr("Телевизор"), com.composables.icons.lucide.Lucide.Tv),
     Triple(Screen.Library, tr("Библиотека"), Lucide.Library),
 )
 
@@ -382,6 +384,7 @@ private fun MiniPlayer(fresh: Boolean) {
     val playing = sel { it.playing }
     val waiting = sel { (it.busy || it.buffering) && !it.hold }
     val hasNext = sel { it.hasNext }
+    val air = sel { it.air }
     val failed = sel { it.err != null && !it.busy }
     // пока мини-плеер уезжает после «Закрыть», ролика уже нет — показываем последний
     val keep = remember { arrayOfNulls<com.hubme.player.data.Track>(1) }
@@ -409,10 +412,11 @@ private fun MiniPlayer(fresh: Boolean) {
             Row(Modifier.weight(1f).graphicsLayer { alpha = chrome.value }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(horizontal = if (narrow) 10.dp else 12.dp)) {
                     Text(t.title.ifBlank { null } ?: stream?.title ?: tr("Загружаю…"), style = T.row.copy(fontSize = 13.5.sp), color = h.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (failed) tr("Сбой · повторить — ▶") else (if (playing) tr("Играет") else if (waiting) tr("Загружаю…") else tr("На паузе")) + ((stream?.channel ?: t.channel)?.let { " · $it" } ?: ""), style = T.meta, color = h.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (air != null) Text(com.hubme.player.data.AirList.nameOf(air.ch) + " · " + if (failed) tr("Сбой · повторить — ▶") else if (playing) tr("Канал {0}", air.n) else if (waiting) tr("Загружаю…") else tr("На паузе"), style = T.meta, color = h.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    else Text(if (failed) tr("Сбой · повторить — ▶") else (if (playing) tr("Играет") else if (waiting) tr("Загружаю…") else tr("На паузе")) + ((stream?.channel ?: t.channel)?.let { " · $it" } ?: ""), style = T.meta, color = h.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 PlayCircle(playing, waiting, { Graph.engine.toggle() }, size = 40.dp)
-                IconBtn(Lucide.SkipForward, tr("Следующий"), { Graph.engine.next() }, enabled = hasNext, size = 44.dp)
+                IconBtn(Lucide.SkipForward, if (air != null) tr("Следующий канал") else tr("Следующий"), { Graph.engine.next() }, enabled = hasNext, size = 44.dp)
                 // «Закрыть» — чуть в стороне: промах мимо «Следующий» не закрывает ролик
                 Spacer(Modifier.width(6.dp))
                 IconBtn(com.composables.icons.lucide.Lucide.X, tr("Закрыть"), { Graph.engine.close() }, size = 44.dp)

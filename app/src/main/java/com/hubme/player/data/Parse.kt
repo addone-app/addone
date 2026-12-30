@@ -24,7 +24,14 @@ fun JsonElement?.at(vararg path: Any): JsonElement? {
     }
     return c
 }
-val JsonElement?.s: String? get() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+val JsonElement?.s: String? get() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content?.tidy()
+/**
+ * Названия-«каша»: на буквы навешано по десятку значков, и строка вылезает на соседние («Adult Swim: Special Broadcast 2022»).
+ * Трёх подряд в обычном письме не бывает — снимаем все. Й из двух знаков, вьетнамские буквы и цифры в рамке остаются.
+ */
+internal fun String.tidy(): String = if (none { it.isMark() } || !MESS.containsMatchIn(this)) this else filterNot { it.isMark() }
+private fun Char.isMark() = this in '\u0300'..'\u036F' || this in '\u0483'..'\u0489' || this in '\u1AB0'..'\u1AFF' || this in '\u1DC0'..'\u1DFF' || (this in '\u20D0'..'\u20F0' && this != '\u20E3') || this in '\uFE20'..'\uFE2F'
+private val MESS = Regex("[\u0300-\u036F\u0483-\u0489\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20E2\u20E4-\u20F0\uFE20-\uFE2F]{3}")
 val JsonElement?.b: Boolean? get() = (this as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
 val JsonElement?.arr: List<JsonElement> get() = (this as? JsonArray) ?: emptyList()
 

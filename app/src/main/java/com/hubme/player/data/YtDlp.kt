@@ -482,7 +482,7 @@ class YtDlp(private val ctx: Context, private val account: Account) {
                 l.contains("sign in to confirm your age") || l.contains("age-restricted") -> tr("Ролик с ограничением по возрасту: YouTube показывает его только после входа")
                 l.contains("private video") -> tr("Ролик закрыт автором")
                 l.contains("members-only") || l.contains("join this channel") -> tr("Ролик только для спонсоров канала")
-                l.contains("sign in to confirm") -> tr("YouTube просит подтвердить, что вы не робот. Попробуйте позже")
+                l.contains("sign in to confirm") || l.contains("rate-limited") -> tr("YouTube просит подтвердить, что вы не робот. Попробуйте позже")
                 l.contains("video unavailable") || l.contains("not available") -> tr("Ролик недоступен: удалён или закрыт в этой стране")
                 l.contains("login") || l.contains("sign in") -> tr("Нужен вход в аккаунт YouTube")
                 l.contains("unable to download") || l.contains("timed out") || l.contains("connection") || l.contains("network") -> tr("Нет связи с YouTube")

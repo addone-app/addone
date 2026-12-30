@@ -9,6 +9,7 @@ Ad-free YouTube player for Android phones, tablets and Android TV. YouTube witho
 ## Why aDDone
 
 - **Recovers faster when YouTube changes.** The part that opens videos (yt-dlp) updates on its own, so a fix doesn't have to wait for a new version of the app.
+- **TV when you don't want to choose.** Open the TV tab and something is already on: news, science, cartoons, retro, music, sport. There's a schedule, and you swipe to switch channels.
 - **A feed without an account.** Recommendations are built on your phone from what you watch. No Shorts in it.
 - **Replies, not only new videos.** With an account, you're notified when someone answers your comment, and the video opens right at that reply. Quiet hours and a once-a-day digest are there too.
 - **Plays on your TV, Chromecast or not.** Samsung and other TVs that support DLNA get up to 4K with HDR. There is nothing to install on the TV.
@@ -20,7 +21,8 @@ Ad-free YouTube player for Android phones, tablets and Android TV. YouTube witho
 - **No ads** before or in the middle of a video. Sponsor segments inside a video can be skipped too: it's a switch, off by default.
 - **Background play.** Turn the screen off and keep listening, with controls on the lock screen and headphones.
 - **Up to 4K**, with quality that adapts to your connection.
-- **Picture-in-picture**, double-tap seek, hold for 2× speed, chapters, subtitles, audio tracks.
+- **Picture-in-picture**, double-tap seek, hold for 2× speed (pull down to keep it), chapters, subtitles, audio tracks.
+- **TV channels** with a schedule for the day. Hide the ones you don't watch, and add any author as a channel of your own.
 - **Downloads** for watching offline.
 - **Casting to a TV** over your Wi-Fi: DLNA TVs such as Samsung up to 4K, Chromecast up to 1080p. Pause, seek, volume and the next video are on your phone.
 - **Android TV and Google TV:** the same app on your TV or box, run entirely from the remote.
@@ -94,6 +96,7 @@ aDDone показывает ролики YouTube без рекламы на те
 ### Почему aDDone
 
 - **Быстрее чинится, когда YouTube меняется.** Часть, которая открывает ролики (yt-dlp), обновляется сама, и исправление не ждёт новой версии приложения.
+- **Телевизор, когда не хочется выбирать.** Откройте вкладку «Телевизор», и там уже что-то идёт: новости, наука, мультфильмы, ретро, музыка, спорт. Есть программа передач, каналы листаются свайпом. На праздники первым стоит новогодний канал, а круглый год — наши 90-е и нулевые.
 - **Лента без аккаунта.** Рекомендации собираются на телефоне из того, что вы смотрите. Shorts в ней нет.
 - **Ответы, а не только новые ролики.** Со входом придёт уведомление, когда ответят на ваш комментарий, и ролик откроется сразу на этом ответе. Есть тихие часы и сводка раз в день.
 - **Показывает на телевизоре, даже если в нём нет Chromecast.** На Samsung и других телевизорах с DLNA — до 4K и HDR. Ставить на телевизор ничего не нужно.
@@ -105,7 +108,8 @@ aDDone показывает ролики YouTube без рекламы на те
 - **Без рекламы** перед роликом и посреди него. Рекламу, которую автор вставил в сам ролик, тоже можно пропускать: это переключатель, сначала он выключен.
 - **Звук в фоне.** Погасите экран и слушайте дальше, управление — на экране блокировки и в наушниках.
 - **До 4K**, качество подстраивается под вашу сеть.
-- **Картинка в картинке**, перемотка двойным касанием, скорость 2× удержанием, главы, субтитры, выбор языка звука.
+- **Картинка в картинке**, перемотка двойным касанием, скорость 2× удержанием (потяните вниз, и она останется), главы, субтитры, выбор языка звука.
+- **Каналы телевизора** с программой на день. Ненужные можно скрыть, а любого автора — добавить своим каналом.
 - **Загрузки**, чтобы смотреть без интернета.
 - **На телевизор** через ваш Wi-Fi: телевизоры с DLNA, например Samsung, — до 4K, Chromecast — до 1080p. Пауза, перемотка, громкость и следующий ролик — с телефона.
 - **Android TV и Google TV:** то же приложение на телевизоре или приставке, всё управление — с пульта.

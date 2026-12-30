@@ -249,7 +249,7 @@ private fun About(pg: Page, phase: Float, logged: Boolean, name: String?) {
             Title(if (Tv.on) tr("Управление с пульта") else tr("Всё под пальцем"))
             val now = phase.toInt()
             (if (Tv.on) listOf(tr("ОК — пауза и продолжение"), tr("Влево и вправо — перемотка на 10 секунд"), tr("Вверх и вниз — качество, скорость, субтитры"), tr("Назад — описание и следующие ролики"), tr("Держите ОК на ролике — меню"))
-            else listOf(tr("Два касания у края — перемотка на 10 секунд"), tr("Держите палец — скорость\u00A02×"), tr("Во весь экран ведите вверх-вниз: слева яркость, справа громкость"), tr("Потяните вниз — ролик свернётся, и можно искать дальше"))).forEachIndexed { i, t ->
+            else listOf(tr("Два касания у края — перемотка на 10 секунд"), tr("Держите палец — скорость\u00A02×, потяните вниз — останется"), tr("Во весь экран ведите вверх-вниз: слева яркость, справа громкость"), tr("Потяните вниз — ролик свернётся, и можно искать дальше"))).forEachIndexed { i, t ->
                 val c by animateColorAsState(if (now == i) h.ink else h.faint, label = "line")
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(if (now == i) h.accent else h.line))

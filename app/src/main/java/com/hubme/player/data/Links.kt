@@ -84,7 +84,7 @@ class Prefs(ctx: Context) {
      * Большое и частое — каждое в своём файле: Android переписывает файл настроек целиком, и место в ролике каждые
      * несколько секунд тянуло за собой историю, вкус и ленту (аудит 1.18: до сотен МБ записи в час)
      */
-    private val own = setOf("pos", "watched", "history", "ytHistory", "recCache", "streams", "extras", "taste", "ntfSeen", "ntfLast")
+    private val own = setOf("pos", "watched", "history", "ytHistory", "recCache", "streams", "extras", "taste", "ntfSeen", "ntfLast", "airSeen")
     private val files = java.util.concurrent.ConcurrentHashMap<String, SharedPreferences>()
     fun sp(key: String): SharedPreferences = if (key !in own) main else files.getOrPut(key) {
         app.getSharedPreferences("hubme-$key", Context.MODE_PRIVATE).also { f ->

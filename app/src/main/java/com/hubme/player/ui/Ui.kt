@@ -29,6 +29,8 @@ sealed interface Screen {
     data object Subs : Screen
     data object Queue : Screen
     data object Library : Screen
+    /** телевизор: каналы, на которых всё время что-то идёт */
+    data object Air : Screen
     data object Search : Screen
     data class Channel(val id: String) : Screen
     data class Playlist(val id: String, val title: String) : Screen
@@ -118,7 +120,7 @@ object Ui {
     var toTop by mutableStateOf(0)
 
     fun go(s: Screen) {
-        val root = s is Screen.Home || s is Screen.Subs || s is Screen.Library
+        val root = s is Screen.Home || s is Screen.Subs || s is Screen.Air || s is Screen.Library
         if (root && !watchOpen && stack.size == 1 && stack[0] == s) { toTop++; return }
         watchOpen = false
         fullscreen = false // уведомление или ссылка на канал при полном экране: иначе экран открывался под видео

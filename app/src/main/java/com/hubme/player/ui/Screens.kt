@@ -78,6 +78,7 @@ import com.composables.icons.lucide.History
 import com.composables.icons.lucide.LogIn
 import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Tv as TvIcon
 import com.composables.icons.lucide.VenetianMask
 import com.composables.icons.lucide.Mic
 import com.composables.icons.lucide.ChevronRight
@@ -863,8 +864,17 @@ private fun ChannelHead(pg: com.hubme.player.data.ChannelPage, id: String, tab: 
         }
         pg.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = T.meta.copy(fontSize = 13.sp), color = h.ink2, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp)) }
         val sub = pg.subscribed == true
-        Btn(if (sub) tr("Вы подписаны") else tr("Подписаться"), { Graph.repo.subscribeChannel(id) }, Modifier.padding(top = 12.dp).fillMaxWidth(),
-            kind = if (sub) BtnKind.Secondary else BtnKind.Primary, icon = if (sub) Lucide.Check else null)
+        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Btn(if (sub) tr("Вы подписаны") else tr("Подписаться"), { Graph.repo.subscribeChannel(id) }, Modifier.weight(1f),
+                kind = if (sub) BtnKind.Secondary else BtnKind.Primary, icon = if (sub) Lucide.Check else null)
+            // автора — своим каналом телевизора: его ролики пойдут подряд, как передачи
+            if (pg.id.startsWith("UC") && pg.title.isNotBlank()) {
+                val on = airSel(pg.id) { s -> s.own.any { it.key == "own-" + pg.id } }
+                Btn(if (on) tr("В телевизоре") else tr("В телевизор"), {
+                    if (on) Graph.air.removeOwn("own-" + pg.id) else { Graph.air.addOwn(pg.id, pg.title, pg.avatar); Graph.engine.flash(tr("«{0}» — теперь канал во вкладке «Телевизор»", pg.title)) }
+                }, Modifier.weight(1f), icon = if (on) Lucide.Check else Lucide.TvIcon)
+            }
+        }
         Segmented(listOf(0 to tr("Видео"), 1 to tr("Записи")), tab, onTab, Modifier.padding(top = 14.dp).fillMaxWidth())
     }
 }

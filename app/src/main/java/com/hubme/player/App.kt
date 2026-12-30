@@ -22,7 +22,7 @@ class App : Application(), SingletonImageLoader.Factory {
 
     // превью без cookies: картинки идут с i.ytimg.com / yt3.ggpht.com своим клиентом
     override fun newImageLoader(context: PlatformContext): ImageLoader =
-        ImageLoader.Builder(context).components { add(OkHttpNetworkFetcherFactory()) }.crossfade(true).build()
+        ImageLoader.Builder(context).components { add(OkHttpNetworkFetcherFactory(callFactory = { Graph.pics })) }.crossfade(true).build()
 }
 
 /** Всё приложение — одно на процесс: плеер, вход, запросы, yt-dlp. */
@@ -34,6 +34,14 @@ object Graph {
     lateinit var ytdlp: YtDlp; private set
     lateinit var repo: Repo; private set
     lateinit var engine: Engine; private set
+    /** телевизор: каналы и что на них идёт; список каналов читается, только когда его открыли */
+    val air: com.hubme.player.player.Air by lazy { com.hubme.player.player.Air(app) }
+
+    /** картинки: свой клиент — чтобы оборванные соединения рвать вместе с запросами к YouTube */
+    val pics: okhttp3.OkHttpClient by lazy { okhttp3.OkHttpClient.Builder().connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS).readTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build() }
+
+    /** сеть пропала: запрос в оборванном соединении висел бы до 25 с, и страница ждала вместе с ним — рвём сразу */
+    fun dropNet() = listOf(api.http, pics).forEach { c -> c.dispatcher.cancelAll(); try { c.connectionPool.evictAll() } catch (_: Exception) {} }
 
     fun init(a: Application) {
         app = a

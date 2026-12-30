@@ -121,6 +121,8 @@ fun WatchScreen(player: PlayerSlot) {
     val d = LocalDensity.current
     val page = hx.page
     val wide = LocalWide.current
+    // телевизор: вместо описания, комментариев и «Дальше» — каналы и программа
+    val air = sel { it.air != null }
     val statusTop = WindowInsets.statusBars.getTop(d).toFloat()
     val navBottom = WindowInsets.navigationBars.getBottom(d).toFloat()
     // размеры окна, а не BoxWithConstraints: видео переезжает сюда из мини-плеера, и переезд в новую «подкомпозицию»
@@ -162,10 +164,10 @@ fun WatchScreen(player: PlayerSlot) {
                         // меньше одной строки; узкая (раскладушка) — друг под другом
                         if (open && maxWidth >= 600.dp) Row(Modifier.weight(1f).away(k, travel).navigationBarsPadding()) {
                             Box(Modifier.weight(.56f).fillMaxHeight().background(hx.surface2), contentAlignment = Alignment.Center) { FlexControls(big = true) }
-                            Box(Modifier.weight(.44f).fillMaxHeight()) { SideTabs(narrow = true) }
+                            Box(Modifier.weight(.44f).fillMaxHeight()) { if (air) AirChannels() else SideTabs(narrow = true) }
                         } else if (open) Column(Modifier.weight(1f).away(k, travel)) {
                             FlexControls(big = false)
-                            Box(Modifier.weight(1f).navigationBarsPadding()) { SideTabs() }
+                            Box(Modifier.weight(1f).navigationBarsPadding()) { if (air) AirChannels() else SideTabs() }
                         }
                     }
                 }
@@ -177,7 +179,8 @@ fun WatchScreen(player: PlayerSlot) {
                     Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                         Column(Modifier.width(splitDp).fillMaxHeight().zIndex(1f)) {
                             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).zIndex(1f).morph(k, from, to).background(Color.Black)) { player(Modifier.fillMaxSize(), mode) }
-                            if (open) {
+                            if (open && air) AirSide(Modifier.weight(1f).fillMaxWidth().away(k, travel))
+                            else if (open) {
                                 val list = rememberLazyListState()
                                 val cv = rememberComments(list)
                                 // крутим, когда комментарии уже пришли: пока там заглушка, доехать до них нельзя
@@ -198,6 +201,7 @@ fun WatchScreen(player: PlayerSlot) {
                         if (open) {
                             Spacer(Modifier.width(gap).fillMaxHeight().away(k, travel).background(hx.lineSoft))
                             Box(Modifier.weight(1f).fillMaxHeight().away(k, travel)) {
+                                if (air) { AirChannels(); return@Box }
                                 val nv = rememberNext()
                                 LazyColumn(Modifier.fillMaxSize()) { item { Spacer(Modifier.height(4.dp)) }; nextItems(nv, narrow = true) }
                             }
@@ -208,6 +212,7 @@ fun WatchScreen(player: PlayerSlot) {
                     Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).away(k, 0f).background(Color.Black))
                     Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).zIndex(1f).morph(k, from, to).background(Color.Black)) { player(Modifier.fillMaxSize(), mode) }
                     if (open) Box(Modifier.weight(1f).navigationBarsPadding().away(k, travel)) {
+                        if (air) { AirPanel(); return@Box }
                         // комментарии выезжают снизу на место списка и уезжают обратно
                         AnimatedContent(
                             Ui.comments,
@@ -314,14 +319,16 @@ private fun FlexControls(big: Boolean) {
     val live = p.stream?.live == true
     Column(Modifier.fillMaxWidth().background(h.surface2).padding(horizontal = if (big) 20.dp else 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(p.track?.title?.ifBlank { null } ?: p.stream?.title ?: "", style = if (big) T.title else T.row, color = h.ink, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(p.air?.let { a -> listOf(com.hubme.player.data.AirList.nameOf(a.ch), a.p.title).filter { it.isNotEmpty() }.joinToString(" · ") } ?: p.track?.title?.ifBlank { null } ?: p.stream?.title ?: "", style = if (big) T.title else T.row, color = h.ink, maxLines = if (big) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             IconBtn(Lucide.ChevronDown, tr("Свернуть"), { Ui.collapseWatch() })
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Times(color = h.ink2, scrub = Ui.flexScrub)
             SleepLeft(h.ink2)
+            if (p.rateBack != null) KeptRate(Modifier.padding(start = 8.dp), h.ink, h.seg)
             // глава или имя телевизора — рядом со временем
             if (p.castTo != null) CastName(p.castTo, Modifier.weight(1f).padding(horizontal = 10.dp), h.ink2)
+            else if (p.air != null) ToAir(p.air, Modifier.weight(1f).padding(start = 8.dp), h.ink, h.seg)
             else ChapterLabel(Modifier.weight(1f).padding(start = 6.dp), Ui.flexScrub, h.ink2)
             LikePill(light = false)
             IconBtn(Lucide.Headphones, tr("Только звук"), { e.setAudioOnly(!p.audioOnly) }, active = p.audioOnly)
@@ -332,11 +339,11 @@ private fun FlexControls(big: Boolean) {
         DisposableEffect(Unit) { onDispose { Ui.flexScrub = null; Ui.flexFine = false } }
         Row(Modifier.fillMaxWidth().padding(vertical = if (big) 4.dp else 0.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             val sz = if (big) 56 else 44
-            IconBtn(Lucide.SkipBack, tr("Предыдущий"), { e.prev() }, size = sz.dp, iconSize = (sz / 2).dp)
+            IconBtn(Lucide.SkipBack, if (p.air != null) tr("Предыдущий канал") else tr("Предыдущий"), { e.prev() }, size = sz.dp, iconSize = (sz / 2).dp)
             SkipIcon(-p.step, enabled = !live, size = sz) { e.stepSkip(-1) }
             PlayCircle(p.playing, (p.busy || p.buffering) && !p.hold, { e.toggle() }, size = if (big) 68.dp else 56.dp)
             SkipIcon(p.step, enabled = !live, size = sz) { e.stepSkip(1) }
-            IconBtn(Lucide.SkipForward, tr("Следующий"), { e.next() }, enabled = p.hasNext, size = sz.dp, iconSize = (sz / 2).dp)
+            IconBtn(Lucide.SkipForward, if (p.air != null) tr("Следующий канал") else tr("Следующий"), { e.next() }, enabled = p.hasNext, size = sz.dp, iconSize = (sz / 2).dp)
         }
     }
 }
@@ -412,7 +419,7 @@ fun VideoInfo() {
 }
 
 @Composable
-private fun Pill(icon: ImageVector, text: String?, on: Boolean, bg: Boolean = false, minW: Dp = 0.dp, label: String? = null, onClick: () -> Unit) {
+internal fun Pill(icon: ImageVector, text: String?, on: Boolean, bg: Boolean = false, minW: Dp = 0.dp, label: String? = null, onClick: () -> Unit) {
     val h = hx
     val pop = rememberBounce()
     val fg by animateColorAsState(if (on) h.link else h.ink, label = "pill")
