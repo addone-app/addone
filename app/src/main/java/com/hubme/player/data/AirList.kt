@@ -29,7 +29,7 @@ object AirList {
     fun parse(json: String): List<AirChannel> {
         val r = J.parseToJsonElement(json) as JsonObject
         fun picks(k: String): List<Clip> = (r[k] as JsonArray).map { e -> val a = e as JsonArray; Clip(a[0].text1(), a[1].text1(), a[2].text1(), a[3].jsonPrimitive.int, top = a.size > 4) }
-        val hits = picks("hits"); val ny = picks("newyear") + hits
+        val hits = picks("hits"); val ny = picks("newyear")
         return (r["channels"] as JsonArray).map { e ->
             val o = e as JsonObject
             val p = o["picks"]?.text1()

@@ -328,5 +328,6 @@ class Air(private val ctx: Context) {
         if (s.key == key && e.state.value.air != null) zap(1)
         _s.update { it.copy(own = it.own.filter { c -> c.key != key }, hidden = it.hidden - key, prev = it.prev?.takeIf { p -> p != key }) }; save()
     }
-    private companion object { val SHORTS = Regex("#shorts?\\b", RegexOption.IGNORE_CASE) }
+    // «| BBC Earth»: перевод названия на YouTube сломан, само название пропало — в программе такому не место
+    private companion object { val SHORTS = Regex("#shorts?\\b|^\\s*\\|", RegexOption.IGNORE_CASE) }
 }

@@ -27,7 +27,7 @@ data class Clip(
 data class Programme(val id: String, val title: String, val by: String, val dur: Int, val at: Long, val end: Long, val isNew: Boolean = false)
 
 /** mix — обычный канал; fresh — новости (каждый час заново, сначала самое свежее); long — длинное весь день; movie — кино;
- *  gala — праздничный: большие концерты и шоу, между ними несколько песен */
+ *  gala — праздничный: одна новогодняя программа за другой, между большими — короткая юмористическая */
 enum class AirMode { mix, fresh, long, movie, gala }
 
 /** кусок эфира, который составляется за раз: у новостей — час, у остальных — день */
@@ -97,11 +97,8 @@ object AirPlan {
         AirMode.long to listOf(Part(18, 25, 90), Part(23, 45, 180, top = true), Part(29, 60, 240)),
         AirMode.movie to listOf(Part(18, 60, 150), Part(23, 80, 200, top = true), Part(29, 60, 200)),
         AirMode.fresh to listOf(Part(29, 1, 10, fresh = true)),
-        AirMode.gala to listOf(Part(12, 25, 90), Part(18, 45, 150), Part(23, 75, 215, top = true), Part(29, 60, 215)),
+        AirMode.gala to listOf(Part(12, 25, 110, top = true), Part(18, 45, 180, top = true), Part(23, 75, 240, top = true), Part(29, 75, 240, top = true)),
     )
-    /** праздничный канал: песни между большими передачами и сколько их подряд */
-    private val SONG = Part(29, 2, 8, top = true)
-    private const val SONGS = 4
     private fun partAt(mode: AirMode, t: Long): Part { val h = local(t).hour; val x = if (h < DAY_START) h + 24 else h; val l = PARTS.getValue(mode); return l.firstOrNull { x < it.to } ?: l.last() }
 
     /** эфир на один кусок: передачи встык, от начала до конца */
@@ -120,18 +117,15 @@ object AirPlan {
         val heads = clips.sortedBy { it.age ?: newest }.take(4).mapTo(HashSet()) { it.id }
         val later = if (turns > 1) clips.filter { it.id !in heads && floor(Seeded(it.id).next() * turns).toInt() != turn }.mapTo(HashSet()) { it.id } else emptySet()
         val prime = ms(clock(local(block.from), PRIME))
-        fun big(dur: Int) = dur > SONG.hi * 60
+        val main = clips.filter { it.top }.mapTo(HashSet()) { it.id }
         var t = block.from
         while (t < block.to) {
             val last = out.lastOrNull()
             // граница, к которой хочется подойти ровно: конец часа у новостей, восемь вечера у остальных
             val mark = if (mode == AirMode.fresh) block.to else if (prime > t) prime else block.to
             val rem = (mark - t) / 1000.0
-            // праздничный канал: после большой передачи — несколько песен; ими же добираем время до восьми, если концерт уже не
-            // влезает; в восемь — сразу концерт
-            val curtain = abs(t - prime - 5 * MIN) < 10 * MIN && out.none { big(it.dur) && it.at >= prime - 5 * MIN }
-            val songs = mode == AirMode.gala && !curtain && (out.takeLast(SONGS).any { big(it.dur) } || clips.none { big(it.dur) && it.dur <= rem + 90 && it.id !in used })
-            val part = if (songs) SONG else partAt(mode, t)
+            val part = partAt(mode, t)
+            val small = mode == AirMode.gala && last != null && last.id !in main
             var best: Clip? = null
             var top = Double.NEGATIVE_INFINITY
             for (c in clips) {
@@ -148,8 +142,8 @@ object AirPlan {
                 if (was != null) s -= 3 * was.n + (if (t - was.at < 3 * HOUR) 100 else 0)
                 if (c.dur > rem + 90) s -= min(2.5, (c.dur - rem) / 600) // залезет за границу
                 else if (rem - c.dur < 45) s += 1.2 // встаёт ровно до неё
-                // песня вместо концерта и концерт вместо песни — только если больше нечего
-                if (mode == AirMode.gala && (songs == big(c.dur) || (!songs && c.dur > rem + 90))) s -= 6.0
+                // две юмористические подряд или мимо восьми часов — только если больше нечего
+                if (mode == AirMode.gala && ((small && !c.top) || c.dur > rem + 90)) s -= 6.0
                 if (s > top) { top = s; best = c }
             }
             val c = best!!
