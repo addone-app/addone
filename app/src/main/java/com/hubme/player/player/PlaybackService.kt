@@ -43,6 +43,8 @@ class SessionPlayer(player: Player, private val engine: Engine) : ForwardingPlay
     override fun seekToNextMediaItem() = engine.next()
     override fun seekToPrevious() = engine.prev()
     override fun seekToPreviousMediaItem() = engine.prev()
+    // «играть» с наушников и из шторки после конца Media3 начинает с перемотки на начало; на канале дальше — следующая передача
+    override fun seekToDefaultPosition() { if (!engine.airDone) super.seekToDefaultPosition() }
     override fun play() = engine.play()
     // «пауза» из шторки и с наушников — тоже через engine: ролик, который ещё готовится, откроется на паузе
     override fun pause() = engine.pause()

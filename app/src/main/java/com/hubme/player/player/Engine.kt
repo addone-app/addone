@@ -467,6 +467,9 @@ class Engine(private val ctx: Context) {
                 if (state == Player.STATE_ENDED && player.mediaItemCount > 0) onEnded()
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                // «открыть на паузе» — только до «играть». Раньше пауза, нажатая во время загрузки, помнилась и дальше:
+                // на канале, который не переключают, каждая следующая передача вставала на 0:00 и ждала нажатия (до 1.31)
+                if (playWhenReady && s.hold) _s.update { it.copy(hold = false) }
                 if (!playWhenReady) watchStall(false)
             }
             override fun onTracksChanged(tracks: Tracks) = readTracks(tracks)
@@ -550,6 +553,8 @@ class Engine(private val ctx: Context) {
         applyRepeat()
         load(!s.hold, at)
     }
+    /** связь обрывается: канал ждёт её сам; пауза, нажатая в это время, в силе */
+    fun airWait() { _s.update { it.copy(busy = true, hold = !player.playWhenReady, err = null) } }
     /** показывать нечего: прежний канал не должен играть под сообщением */
     fun airFail(why: String) {
         loadSeq++
@@ -569,7 +574,7 @@ class Engine(private val ctx: Context) {
         applyRepeat()
     }
     /** ролик не играет: обычный — сообщение с кнопкой, передачу телевизора сменит другая */
-    private fun oops(why: String) { if (s.air != null) Graph.air.dead(why) else _s.update { it.copy(busy = false, err = why) } }
+    private fun oops(why: String, net: Boolean = false) { if (s.air != null) Graph.air.dead(why, net) else _s.update { it.copy(busy = false, err = why) } }
 
     private fun positions(): MutableMap<String, Long> = prefs.get<Map<String, Long>>("pos", emptyMap()).toMutableMap()
     fun savedPos(id: String): Long? = positions()[id]
@@ -793,7 +798,7 @@ class Engine(private val ctx: Context) {
                 trace("resolve ${track.id}: не вышло за ${System.currentTimeMillis() - t0} мс — ${e.message}")
                 if (seq != loadSeq) return@launch
                 // сети нет — не ошибка: ролик откроется сам, когда она появится
-                if (!online) { pendingLoad = true; _s.update { it.copy(busy = false, offline = true, err = null) } }
+                if (!online) { pendingLoad = true; _s.update { it.copy(busy = false, offline = true, err = null) }; probe() }
                 else if (skipBroken(track, (e as? YtError)?.message)) Unit
                 else oops((e as? YtError)?.message ?: tr("Ролик не открылся. Попробуйте ещё раз"))
                 return@launch
@@ -1487,6 +1492,7 @@ class Engine(private val ctx: Context) {
         if (!online && netError(e)) {
             trace("сети нет — жду")
             _s.update { it.copy(offline = true, err = null) }
+            probe()
             return
         }
         val now = System.currentTimeMillis()
@@ -1499,10 +1505,10 @@ class Engine(private val ctx: Context) {
         if (errRun >= 3) {
             val code = httpCode(e)
             trace("третий сбой подряд на ${Fmt.clock(at)} — останавливаюсь")
-            oops(if (code == 404 || code == 410 || code == 403) tr("Ролик не играет: YouTube не отдаёт его поток (ответ {0}). Попробуйте позже", code) else if (netError(e)) tr("Ролик не играет: связь с YouTube обрывается") else tr("Ролик не играет: YouTube оборвал поток"))
+            oops(if (code == 404 || code == 410 || code == 403) tr("Ролик не играет: YouTube не отдаёт его поток (ответ {0}). Попробуйте позже", code) else if (netError(e)) tr("Ролик не играет: связь с YouTube обрывается") else tr("Ролик не играет: YouTube оборвал поток"), netError(e))
             return
         }
-        if (errTimes.size > 3) { oops(if (netError(e)) tr("Ролик не играет: связь с YouTube обрывается") else tr("Ролик не играет: YouTube оборвал поток")); return }
+        if (errTimes.size > 3) { oops(if (netError(e)) tr("Ролик не играет: связь с YouTube обрывается") else tr("Ролик не играет: YouTube оборвал поток"), netError(e)); return }
         val gone = httpCode(e).let { it == 403 || it == 410 }
         if (gone) trace("ссылки устарели (ответ ${httpCode(e)}) — беру свежие")
         if (!gone && netError(e) && errTimes.size == 1 && fresh(st.id) && !st.live) { trace("сбой сети — продолжаю с того же места"); player.prepare(); return }
@@ -1515,6 +1521,25 @@ class Engine(private val ctx: Context) {
         load(player.playWhenReady, at) // на паузе — и свежие ссылки остаются на паузе (раньше ролик сам начинал играть)
     }
 
+    private var probeJob: Job? = null
+    /**
+     * Есть ли интернет, Android после сбоя проверяет всё реже — до раза в 10 минут: связь уже вернулась, а ролик всё ждал
+     * (1.31). Пока он ждёт, спрашиваем сами: пустая страница YouTube раз в 15 с, не дольше 10 минут.
+     */
+    private fun probe() {
+        if (probeJob?.isActive == true) return
+        probeJob = scope.launch {
+            repeat(40) {
+                delay(15_000)
+                if (online || !s.offline && !pendingLoad) return@launch
+                val ok = scope.async(Dispatchers.IO) {
+                    try { (java.net.URL("https://www.youtube.com/generate_204").openConnection() as java.net.HttpURLConnection).run { connectTimeout = 5_000; readTimeout = 5_000; useCaches = false; try { responseCode == 204 } finally { disconnect() } } }
+                    catch (_: java.io.IOException) { false }
+                }.await()
+                if (ok && !online) { trace("связь есть, хотя система её ещё не видит"); online = true; netBack(); return@launch }
+            }
+        }
+    }
     /** сеть вернулась: ролик, который её ждал, продолжается сам */
     private fun netBack() {
         if (!s.offline && !pendingLoad) return
@@ -1534,7 +1559,7 @@ class Engine(private val ctx: Context) {
         savePos(done = true)
         if (s.air == null) s.stream?.takeIf { !it.live }?.let { markWatched(it.id) }
         if (s.sleepEnd) { _s.update { it.copy(sleepEnd = false) }; applyRepeat(); flash(tr("Таймер сна: ролик закончился")); return }
-        if (s.air != null) { Graph.air.advance(); return }
+        if (s.air != null) { _s.update { it.copy(hold = false) }; Graph.air.advance(); return } // передача доиграла сама — следующая тоже играет
         if (s.queue.size > 1) next(auto = true) else autoNext()
     }
 
@@ -1581,6 +1606,7 @@ class Engine(private val ctx: Context) {
         cast?.let { c -> if (c.isPlaying || c.playWhenReady) c.pause() else c.play(); return }
         if (preparing) { _s.update { it.copy(hold = !it.hold) }; if (s.hold) player.pause(); return }
         if (stale || player.playbackState == Player.STATE_IDLE && s.err != null) { load(true); return }
+        if (airDone) { Graph.air.advance(); return }
         if (player.playbackState == Player.STATE_ENDED) { player.seekTo(0); player.play(); return }
         if (player.isPlaying || player.playWhenReady) player.pause() else player.play()
     }
@@ -1591,8 +1617,11 @@ class Engine(private val ctx: Context) {
     fun play() {
         cast?.let { it.play(); return }
         if (preparing) { _s.update { it.copy(hold = false) }; return }
+        if (airDone) { Graph.air.advance(); return }
         if (stale) load(true) else player.play()
     }
+    /** таймер сна остановил канал в конце передачи: «играть» — следующая, а не эта же с начала */
+    val airDone get() = s.air != null && !between && player.playbackState == Player.STATE_ENDED
     fun pause() {
         cast?.let { it.pause(); return }
         trace("пауза${if (preparing) " (ролик готовится)" else ""}")

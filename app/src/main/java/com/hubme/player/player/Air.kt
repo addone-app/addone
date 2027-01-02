@@ -193,6 +193,7 @@ class Air(private val ctx: Context) {
     private var job: Job? = null
     private var dir1 = 1
     private var fails = 0
+    private var waits = 0
     private var flipping = false
     private var warmed = ""
     private fun num(key: String) = channels().indexOfFirst { it.key == key } + 1
@@ -203,7 +204,7 @@ class Air(private val ctx: Context) {
     /** включить канал: прежняя картинка остаётся на экране, темнее, пока её не сменит новая */
     fun tune(key: String, flip: Boolean = false) {
         val ch = channel(key) ?: return
-        fails = 0; flipping = flip
+        fails = 0; waits = 0; flipping = flip
         _s.update { it.copy(key = key, prev = if (it.key != key) it.key.ifEmpty { null } else it.prev, tuning = true, zapAt = System.currentTimeMillis(), digits = "") }
         save()
         job?.cancel()
@@ -281,9 +282,19 @@ class Air(private val ctx: Context) {
         }
     }
     /** ролик не открылся — на его месте другой. Подряд не открылись четыре, или YouTube просит подождать — дело не в роликах */
-    fun dead(why: String) {
+    fun dead(why: String, net: Boolean = false) {
         val a = e.state.value.air ?: return
         e.trace("тв: ${a.p.id} не открылся — ${why.take(80)}")
+        // оборвалась связь, а не передача: ждём и продолжаем её же с того же места, до пяти минут. Раньше её сменяла другая,
+        // а после четырёх обрывов подряд канал вставал совсем
+        if (net && a.p.id.isNotEmpty() && waits < 12) {
+            waits++
+            val at = e.positionMs() / 1000.0
+            e.airWait()
+            job?.cancel()
+            job = scope.launch { delay(10_000); if (e.state.value.air?.p == a.p) start(a.ch, a.p, at) }
+            return
+        }
         val stop = why == tr("YouTube просит подтвердить, что вы не робот. Попробуйте позже") || ++fails >= 4
         if (stop || a.p.id.isEmpty()) { _s.update { st -> st.copy(tuning = false, bad = if (fails >= 4) st.bad - st.bad.toList().takeLast(3).toSet() else st.bad) }; e.airFail(why); return }
         _s.update { it.copy(bad = LinkedHashSet(it.bad) + a.p.id) }
@@ -292,7 +303,7 @@ class Air(private val ctx: Context) {
         if (x != null && x.id != a.p.id) start(a.ch, x, AirPlan.offset(x, t)) else { _s.update { it.copy(tuning = false) }; e.airFail(why) }
     }
     /** картинка пошла */
-    fun picture() { if (e.state.value.air == null) return; fails = 0; if (s.tuning || !s.picture) _s.update { it.copy(tuning = false, picture = true, zapAt = if (it.tuning) System.currentTimeMillis() else it.zapAt) } }
+    fun picture() { if (e.state.value.air == null) return; fails = 0; waits = 0; if (s.tuning || !s.picture) _s.update { it.copy(tuning = false, picture = true, zapAt = if (it.tuning) System.currentTimeMillis() else it.zapAt) } }
     /** раз в секунду, пока идёт передача: следующая и соседний канал — заранее */
     fun tick(posMs: Long, durMs: Long) {
         val a = e.state.value.air ?: return

@@ -27,11 +27,11 @@ android {
         minSdk = 26 // Android 8; ниже — нет каналов уведомлений и «картинки в картинке»
         targetSdk = 35
         // -PverCode=21 — собрать «следующую» версию, чтобы проверить обновление
-        versionCode = (findProperty("verCode") as String?)?.toInt() ?: 31
+        versionCode = (findProperty("verCode") as String?)?.toInt() ?: 32
         // где лежит update.json с последней версией (data/Updates.kt)
         buildConfigField("String", "UPDATE_URL", "\"https://github.com/addone-app/addone/releases/latest/download/update.json\"")
         buildConfigField("String", "HOME_URL", "\"https://github.com/addone-app/addone\"")
-        versionName = (findProperty("verName") as String?) ?: "1.30"
+        versionName = (findProperty("verName") as String?) ?: "1.31"
         // Телефонам — только arm64: Python для yt-dlp под один процессор, APK вдвое меньше.
         // -Pabi=arm64-v8a,armeabi-v7a — файл для телевизоров и приставок: Android TV часто 32-битный
         ndk { abiFilters += ((findProperty("abi") as String?) ?: "arm64-v8a").split(",") }
